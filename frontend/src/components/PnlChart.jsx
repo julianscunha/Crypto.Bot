@@ -46,26 +46,26 @@ export function PnlChart({ trades }) {
     <div role="img" aria-label={`PnL dos últimos ${data.length} trades; valores na tabela de trades fechados.`}>
     <ResponsiveContainer width="100%" height={180}>
       <BarChart data={data} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
-        <CartesianGrid stroke="#232b38" vertical={false} />
+        <CartesianGrid stroke="var(--hairline)" vertical={false} />
         <XAxis
           dataKey="index"
-          tick={{ fill: "#7c8699", fontSize: 11, fontFamily: "JetBrains Mono" }}
-          axisLine={{ stroke: "#232b38" }}
+          tick={{ fill: "var(--text-tertiary)", fontSize: 11 }}
+          axisLine={{ stroke: "var(--hairline)" }}
           tickLine={false}
         />
         <YAxis
           domain={[-domainPadding, domainPadding]}
-          tick={{ fill: "#7c8699", fontSize: 11, fontFamily: "JetBrains Mono" }}
+          tick={{ fill: "var(--text-tertiary)", fontSize: 11 }}
           axisLine={false}
           tickLine={false}
           width={56}
           tickFormatter={(v) => formatUsd(v)}
         />
-        <ReferenceLine y={0} stroke="#313c4d" />
-        <Tooltip content={<CustomTooltip />} cursor={{ fill: "#ffffff08" }} />
+        <ReferenceLine y={0} stroke="var(--hairline-strong)" />
+        <Tooltip content={<CustomTooltip />} cursor={{ fill: "var(--accent-dim)" }} />
         <Bar dataKey="pnl" radius={[1, 1, 1, 1]} minPointSize={2}>
           {data.map((entry, idx) => (
-            <Cell key={idx} fill={entry.pnl >= 0 ? "#00e08f" : "#ff4d6d"} />
+            <Cell key={idx} fill={entry.pnl >= 0 ? "var(--signal-positive)" : "var(--signal-negative)"} />
           ))}
         </Bar>
       </BarChart>

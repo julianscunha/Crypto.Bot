@@ -72,7 +72,6 @@
   font-size: 22px;
   font-weight: 600;
   margin: 4px 0 0;
-  letter-spacing: -0.01em;
 }
 
 .dashboard__header-meta {
@@ -110,8 +109,6 @@
 
 .stat-card__label {
   font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
   color: var(--text-tertiary);
 }
 
@@ -119,7 +116,6 @@
   font-family: var(--font-mono);
   font-size: 22px;
   font-weight: 600;
-  letter-spacing: -0.01em;
 }
 
 .stat-card--positive .stat-card__value {
@@ -273,10 +269,8 @@
   align-items: center;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.03em;
   padding: 3px 8px;
   border-radius: var(--radius);
-  text-transform: uppercase;
 }
 
 .badge--positive {
@@ -316,8 +310,6 @@
 .table th {
   text-align: left;
   font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--text-tertiary);
   padding: 0 10px 8px;
   font-weight: 600;
@@ -344,8 +336,6 @@
 .table__reason {
   font-size: 11px;
   color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .table__time {
@@ -395,7 +385,6 @@
 
 .event-log__group-title {
   font-size: 11px;
-  letter-spacing: 0.1em;
   font-weight: 700;
   margin-bottom: 4px;
 }
@@ -684,7 +673,7 @@
 
 .button--primary {
   background: var(--signal-positive);
-  color: #06140e;
+  color: var(--on-accent);
   border-color: var(--signal-positive);
 }
 
@@ -694,7 +683,7 @@
 
 .button--danger {
   background: var(--signal-negative);
-  color: #1a0a0d;
+  color: var(--on-negative);
   border-color: var(--signal-negative);
 }
 
@@ -718,8 +707,6 @@
 .param-field__label {
   font-size: 0.72rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--text-tertiary);
   cursor: default;
   user-select: none;
@@ -763,7 +750,6 @@
   pointer-events: none;
   font-weight: 400;
   text-transform: none;
-  letter-spacing: 0;
 }
 
 /* Restart badge */
@@ -852,8 +838,6 @@ select.input {
 .result-table__title {
   font-size: 0.75rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--text-tertiary);
   margin-bottom: 0.5rem;
 }
@@ -898,7 +882,7 @@ select.input {
   display: inline-flex;
   align-items: center;
   padding: 4px 12px;
-  border-radius: 20px;
+  border-radius: var(--radius);
   border: 1px solid var(--hairline);
   background: transparent;
   color: var(--text-secondary);
@@ -915,7 +899,7 @@ select.input {
 .days-btn--active {
   background: var(--signal-positive);
   border-color: var(--signal-positive);
-  color: #06140e;
+  color: var(--on-accent);
   font-weight: 700;
 }
 
@@ -1025,7 +1009,7 @@ select.input {
   bottom: 0;
   left: 220px; /* largura da sidebar */
   right: 0;
-  background: rgba(16, 21, 29, 0.95);
+  background: var(--bg-panel);
   border-top: 1px solid var(--hairline);
   backdrop-filter: blur(8px);
   padding: 0.75rem 1.5rem;
@@ -1096,8 +1080,6 @@ select.input {
 .pairs-market-layout__market-title {
   font-size: 0.72rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--text-tertiary);
   margin-bottom: 0.25rem;
 }
@@ -1432,4 +1414,118 @@ select.input {
 .param-field .field__hint--error {
   display: block;
   margin-top: 4px;
+}
+
+/* =====================================================
+   CONSOLE -- camada de composição
+   ===================================================== */
+
+.panel {
+  border-radius: var(--radius);
+}
+
+.panel__header {
+  padding: 10px 16px;
+}
+
+.panel__title {
+  font-size: 13px;
+}
+
+.panel__body {
+  padding: 12px 16px 16px;
+}
+
+/* métricas como uma faixa de leitura, não seis cartões */
+.stat-grid,
+.advanced-metrics-grid {
+  gap: 0;
+  background: var(--bg-panel);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+}
+
+.stat-card,
+.advanced-metrics-grid .stat-card {
+  background: transparent;
+  padding: 12px 16px;
+  gap: 2px;
+}
+
+.stat-card__label,
+.stat-card__sublabel {
+  font-size: 12px;
+}
+
+.stat-card__value {
+  font-size: 18px;
+}
+
+.stat-grid {
+  margin-bottom: 16px;
+}
+
+.dashboard__header {
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.dashboard__title {
+  font-size: 18px;
+  margin: 0;
+}
+
+.dashboard__grid {
+  gap: 12px;
+  align-items: start;
+}
+
+/* limites ok é o normal: uma linha discreta, sem caixa */
+.risk-banner {
+  border-radius: var(--radius);
+}
+
+.risk-banner--ok {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin-bottom: 12px;
+}
+
+.empty-state {
+  padding: 12px 0;
+  text-align: left;
+}
+
+.table th {
+  font-weight: 500;
+  font-size: 12px;
+}
+
+.badge {
+  font-weight: 500;
+}
+
+.button--primary,
+.days-btn--active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.params-save-bar {
+  background: var(--bg-panel);
+}
+
+.param-hint {
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+
+/* dentro do painel a faixa não precisa de segunda moldura */
+.panel__body .advanced-metrics-grid {
+  border: 0;
+}
+
+.advanced-metrics-grid .stat-card {
+  padding-left: 0;
 }

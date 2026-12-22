@@ -1,37 +1,72 @@
 /* =====================================================
-   DESIGN TOKENS
+   DESIGN TOKENS -- console de operação: cinza neutro, um azul
+   para ação/seleção, cor só quando indica estado.
    ===================================================== */
 
 :root {
-  /* surfaces */
-  --bg-base: #0a0e14;
-  --bg-panel: #10151d;
-  --bg-panel-raised: #151b24;
-  --bg-input: #0d1219;
-  --hairline: #232b38;
-  --hairline-strong: #313c4d;
+  color-scheme: light dark;
 
-  /* text */
-  --text-primary: #e4e9f2;
-  --text-secondary: #8b96a8;
-  --text-tertiary: #7c8699;
+  --bg-base: #111214;
+  --bg-panel: #17181b;
+  --bg-panel-raised: #222429;
+  --bg-input: #131416;
+  --hairline: #2a2c31;
+  --hairline-strong: #3b3e45;
 
-  /* signal colors (mirrors core/utils/console_logger.py) */
-  --signal-positive: #00e08f;
-  --signal-positive-dim: #00e08f1a;
-  --signal-negative: #ff4d6d;
-  --signal-negative-dim: #ff4d6d1a;
-  --signal-warning: #ffb020;
-  --signal-warning-dim: #ffb0201a;
-  --signal-neutral: #5b8cff;
-  --signal-neutral-dim: #5b8cff1a;
+  --text-primary: #e8e9ec;
+  --text-secondary: #a9adb6;
+  --text-tertiary: #8d919b;
 
-  /* type */
-  --font-display: "JetBrains Mono", monospace;
-  --font-body: "Inter", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", monospace;
+  --accent: #4c6fe0;
+  --accent-hover: #4264cf;
+  --accent-dim: #4c6fe029;
+  --on-accent: #ffffff;
+  --on-negative: #240a0b;
 
-  --radius: 2px;
+  --signal-positive: #4cc38a;
+  --signal-positive-dim: #4cc38a1f;
+  --signal-negative: #f2767a;
+  --signal-negative-dim: #f2767a1f;
+  --signal-warning: #e2a84a;
+  --signal-warning-dim: #e2a84a1f;
+  --signal-neutral: #7c99f0;
+  --signal-neutral-dim: #7c99f01f;
+
+  --font-body: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-body);
+  --font-mono: var(--font-body);
+  --font-code: ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  --radius: 6px;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg-base: #f6f6f7;
+    --bg-panel: #ffffff;
+    --bg-panel-raised: #ececef;
+    --bg-input: #ffffff;
+    --hairline: #e1e2e6;
+    --hairline-strong: #c6c8cf;
+
+    --text-primary: #1b1c1f;
+    --text-secondary: #4c4f57;
+    --text-tertiary: #646873;
+
+    --accent: #3655c4;
+    --accent-hover: #2c47a8;
+    --accent-dim: #3655c41a;
+    --on-negative: #ffffff;
+
+    --signal-positive: #0f7a4d;
+    --signal-positive-dim: #0f7a4d17;
+    --signal-negative: #c4313a;
+    --signal-negative-dim: #c4313a14;
+    --signal-warning: #8a5a00;
+    --signal-warning-dim: #8a5a0017;
+    --signal-neutral: #3655c4;
+    --signal-neutral-dim: #3655c417;
+  }
 }
 
 * {
@@ -46,6 +81,7 @@ body {
   color: var(--text-primary);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
 }
 
 #root {
@@ -61,16 +97,16 @@ button {
 }
 
 ::selection {
-  background: var(--signal-neutral-dim);
+  background: var(--accent-dim);
 }
 
 /* visible keyboard focus -- never remove outline without replacing it */
 :focus-visible {
-  outline: 2px solid var(--signal-neutral);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* scrollbar, terminal-flavored */
+/* scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -93,4 +129,8 @@ button {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
+}
+
+code {
+  font-family: var(--font-code);
 }

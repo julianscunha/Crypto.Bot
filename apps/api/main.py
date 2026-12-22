@@ -346,7 +346,15 @@ def build_open_trade_response(
 
         unrealized_pnl=trade.unrealized_pnl,
 
-        status=trade.status
+        status=trade.status,
+
+        created_at=trade.created_at,
+
+        stop_loss=trade.stop_loss,
+
+        take_profit=trade.take_profit,
+
+        trailing_stop=trade.trailing_stop
     )
 
 

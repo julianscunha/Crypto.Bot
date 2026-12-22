@@ -1351,3 +1351,23 @@ class TestLiveBalanceEndpoint:
 
         assert response.json()["source"] == "binance"
         assert "segredo-interno" not in response.text
+
+
+def test_open_trade_response_includes_stop_target_and_date():
+
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    from apps.api.main import build_open_trade_response
+
+    trade = SimpleNamespace(
+        id=1, symbol="X", action="BUY", entry_price=1.0, current_price=1.0,
+        quantity=1.0, pnl=0.0, unrealized_pnl=0.0, status="OPEN",
+        created_at=datetime(2026, 1, 1), stop_loss=0.9, take_profit=1.1,
+        trailing_stop=0.9
+    )
+
+    response = build_open_trade_response(trade)
+
+    assert (response.stop_loss, response.take_profit) == (0.9, 1.1)
+    assert response.created_at == trade.created_at

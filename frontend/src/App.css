@@ -22,20 +22,6 @@
   padding: 4px 8px 24px;
 }
 
-.brand__mark {
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: 13px;
-  background: var(--signal-positive);
-  color: #06140e;
-  width: 28px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  letter-spacing: -0.5px;
-}
-
 .brand__text {
   display: flex;
   flex-direction: column;
@@ -44,16 +30,13 @@
 
 .brand__name {
   font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-size: 14px;
+  font-weight: 650;
 }
 
 .brand__sub {
   font-size: 11px;
   color: var(--text-tertiary);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
 }
 
 .nav {
@@ -84,7 +67,7 @@
 .nav__item--active {
   background: var(--bg-panel-raised);
   color: var(--text-primary);
-  background: var(--signal-positive-dim);
+  font-weight: 600;
 }
 
 .shell__bottom {
@@ -139,8 +122,6 @@
 
 .shell__mode {
   font-family: var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   font-size: 12px;
   font-weight: 700;
 }
@@ -154,7 +135,6 @@
 .shell__ping {
   font-family: var(--font-mono);
   font-size: 11px;
-  letter-spacing: 0.02em;
 }
 
 /* Play/Stop button - refined */
@@ -168,35 +148,32 @@
   border-radius: var(--radius);
   border: 1px solid var(--hairline);
   font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  transition: background 0.15s ease, border-color 0.15s ease;
   gap: 8px;
 }
 
 .runner-toggle--stop {
-  background: var(--signal-negative-dim);
-  border-color: var(--signal-negative);
+  background: transparent;
+  border-color: var(--hairline-strong);
   color: var(--signal-negative);
 }
 
 .runner-toggle--stop:hover:not(:disabled) {
-  background: var(--signal-negative);
-  color: var(--bg-base);
+  background: var(--signal-negative-dim);
+  border-color: var(--signal-negative);
 }
 
 .runner-toggle--start {
-  background: var(--signal-positive-dim);
-  border-color: var(--signal-positive);
-  color: var(--signal-positive);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
 }
 
 .runner-toggle--start:hover:not(:disabled) {
-  background: var(--signal-positive);
-  color: var(--bg-base);
+  background: var(--accent-hover);
 }
 
 .runner-toggle:disabled {

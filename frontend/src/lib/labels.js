@@ -16,6 +16,8 @@ const REASONS = {
   TAKE_PROFIT: "Alvo atingido",
   STOP_LOSS: "Stop atingido",
   TRAILING_STOP: "Trailing stop",
+  RECONCILED_CLOSED: "Fechado fora do bot",
+  RECONCILED_EMERGENCY_CLOSE: "Fechamento de emergência",
 };
 
 export function reasonLabel(code) {

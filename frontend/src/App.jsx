@@ -147,10 +147,8 @@ export default function App() {
     <div className="shell">
       <aside className="shell__sidebar">
         <div className="brand">
-          <span className="brand__mark">CB</span>
           <div className="brand__text">
-            <span className="brand__name">CRYPTO.BOT</span>
-            <span className="brand__sub">terminal</span>
+            <span className="brand__name">Crypto.Bot</span>
           </div>
         </div>
 
