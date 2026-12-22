@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 
 import asyncio
+import contextlib
+import io
 
 from backtest.reports.progress_writer import (
     write_progress,
@@ -254,9 +256,19 @@ async def main():
             )
         )
 
-        await replay.replay()
+        with contextlib.redirect_stdout(io.StringIO()):
+
+            await replay.replay()
 
     clear_progress()
+
+    if datasets == SYNTHETIC_DATASETS:
+
+        log(
+            "SYSTEM",
+            "ATENÇÃO: resultado com dados de EXEMPLO (BTCUSDT), não com o mercado real",
+            "WARNING"
+        )
 
     # =====================================================
     # METRICS

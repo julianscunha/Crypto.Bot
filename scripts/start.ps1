@@ -6,12 +6,6 @@ $Host.UI.RawUI.WindowTitle = "CRYPTO.BOT"
 
 Clear-Host
 
-Write-Host ""
-Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "                    CRYPTO.BOT ENGINE" -ForegroundColor Cyan
-Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host ""
-
 # ============================================================
 # ROOT
 # ============================================================
@@ -26,6 +20,10 @@ Set-Location $ROOT
 
 try {
 
+    # o launcher precisa desses pacotes para abrir; numa instalação nova, instala antes
+    python -c "import colorama, dotenv" 2>$null
+    if ($LASTEXITCODE -ne 0) { python -m pip install -r scripts/bootstrap/requirements.txt }
+
     python -m scripts.bootstrap.launcher
 
 }
@@ -33,15 +31,6 @@ catch {
 
     Write-Host ""
     Write-Host $_ -ForegroundColor Red
-    Write-Host ""
-
-}
-finally {
-
-    Write-Host ""
-    Write-Host "============================================================" -ForegroundColor Cyan
-    Write-Host "                 ENGINE STOPPED" -ForegroundColor Cyan
-    Write-Host "============================================================" -ForegroundColor Cyan
     Write-Host ""
 
 }

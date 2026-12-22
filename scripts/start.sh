@@ -5,12 +5,6 @@
 
 set -uo pipefail
 
-echo ""
-echo "============================================================"
-echo "                    CRYPTO.BOT ENGINE"
-echo "============================================================"
-echo ""
-
 # ============================================================
 # ROOT
 # ============================================================
@@ -30,13 +24,7 @@ cd "$ROOT"
 # Full Stack). Keeping both platform scripts as thin wrappers around
 # the same launcher avoids the two diverging out of sync.
 
+# o launcher precisa desses pacotes para abrir; numa instalação nova, instala antes
+python3 -c "import colorama, dotenv" 2>/dev/null || python3 -m pip install -r scripts/bootstrap/requirements.txt
+
 python3 -m scripts.bootstrap.launcher
-LAUNCHER_EXIT_CODE=$?
-
-echo ""
-echo "============================================================"
-echo "                 ENGINE STOPPED"
-echo "============================================================"
-echo ""
-
-exit $LAUNCHER_EXIT_CODE

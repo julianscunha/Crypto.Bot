@@ -610,6 +610,24 @@ class TestGenerateCombinationsRiskRewardPreFilter:
             / "best_config.json"
         )
 
+    def test_synthetic_data_never_saves_config(
+        self,
+        tmp_path,
+        monkeypatch
+    ):
+
+        monkeypatch.setattr(OptimizerEngine, "used_synthetic", True)
+
+        config_path = (
+            self._run_optimize_with_verdict(
+                tmp_path,
+                "ROBUST",
+                monkeypatch
+            )
+        )
+
+        assert not config_path.exists()
+
     def test_robust_verdict_saves_config(
         self,
         tmp_path,

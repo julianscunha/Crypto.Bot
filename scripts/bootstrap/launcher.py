@@ -22,8 +22,7 @@ os.environ.setdefault(
 from pathlib import Path
 
 from core.utils.console_logger import (
-    log,
-    print_section
+    log
 )
 
 from scripts.bootstrap.validate import (
@@ -74,7 +73,9 @@ def _live_balance_label():
 
         if report.get("from_exchange"):
 
-            return f"${report['current_balance']:,.2f} (na exchange)"
+            usd = f"{report['current_balance']:,.2f}".translate(str.maketrans(",.", ".,"))
+
+            return f"US$ {usd} (na exchange)"
 
     except Exception:
 
@@ -86,46 +87,83 @@ def _live_balance_label():
 # MENU
 # =====================================================
 
+def _br(value):
+
+    return f"{value}".replace(".", ",")
+
+
 def show_menu():
+
+    from colorama import Fore, Style
 
     from core.config.settings import settings
     from core.config.trading_config import TRADING_CONFIG
 
     mode    = settings.MODE.upper()
     testnet = getattr(settings, "BINANCE_TESTNET", True)
-    mode_label = f"LIVE {'TESTNET' if testnet else 'MAINNET'}" if mode == "LIVE" else "PAPER (simulado)"
 
-    balance = TRADING_CONFIG.get("account_balance", "?")
-    risk    = TRADING_CONFIG.get("risk_per_trade_percent", "?")
-    rr_min  = TRADING_CONFIG.get("minimum_risk_reward_ratio", "?")
-    max_pos = getattr(settings, "MAX_OPEN_POSITIONS", "?")
-    symbols = " | ".join(settings.SYMBOLS)
-    tf      = settings.KLINE_INTERVAL
+    # cor = risco do dinheiro em jogo, mesma convenção dos logs
+    if mode != "LIVE":
+        color, name, note = Fore.GREEN, "PAPER", "simulado, nenhuma ordem sai do computador"
+    elif testnet:
+        color, name, note = Fore.YELLOW, "TESTNET", "ordens na Binance com dinheiro fictício"
+    else:
+        color, name, note = Fore.RED, "MAINNET", "ORDENS COM DINHEIRO REAL"
 
     if mode == "LIVE":
         balance_label = _live_balance_label()
     else:
-        balance_label = f"${balance} (simulado)"
+        balance_label = f"US$ {_br(TRADING_CONFIG.get('account_balance', '?'))} (simulado)"
 
-    print_section("CONFIGURAÇÃO ATIVA")
-    print(f"  Modo .............. {mode_label}")
-    print(f"  Pares ............. {symbols}")
-    print(f"  Timeframe ......... {tf}")
-    print(f"  Saldo ............. {balance_label}")
-    print(f"  Risco/trade ....... {risk}%")
-    print(f"  Risco/retorno min . {rr_min}")
-    print(f"  Máx. posições ..... {max_pos}")
+    dim, bold, reset = Style.DIM, Style.BRIGHT, Style.RESET_ALL
+    rule = f"  {dim}{'─' * 62}{reset}"
+
+    def fact(label, value):
+        print(f"  {dim}{label:<8}{reset}{value}")
+
+    def group(title):
+        print(f"\n  {bold}{title}{reset}")
+
+    def option(key, title, detail):
+        print(f"    {bold}{key}{reset}  {title:<16}{dim}{detail}{reset}")
+
+    print(f"\n  {bold}Crypto.Bot{reset}")
+    print(rule)
+    fact("Modo", f"{color}{bold}{name}{reset}  {note}")
+    fact("Pares", f"{', '.join(settings.SYMBOLS)} · candles de {settings.KLINE_INTERVAL}")
+    fact("Saldo", balance_label)
+    fact("Risco", (
+        f"{_br(TRADING_CONFIG.get('risk_per_trade_percent', '?'))}% por trade · "
+        f"retorno mínimo {_br(TRADING_CONFIG.get('minimum_risk_reward_ratio', '?'))} · "
+        f"até {getattr(settings, 'MAX_OPEN_POSITIONS', '?')} posições"
+    ))
+    print(rule)
+
+    group("Operar")
+    option("5", "Painel + API", "recomendado: o bot é iniciado pelo navegador")
+    option("1", "Só o bot", "no terminal, sem painel")
+    option("4", "Só o painel", "precisa da API rodando")
+
+    group("Testar a estratégia (não envia ordens)")
+    option("2", "Otimizador", "calibra TP/SL; pode levar horas")
+    option("3", "Backtest", "roda o histórico; alguns minutos")
+
+    print()
+    option("0", "Sair", "")
     print()
 
-    print_section("O QUE VOCÊ QUER ABRIR?")
-    print("[1] Bot          → só o robô, no terminal")
-    print("[2] Otimizador   → calibra TP/SL com dados reais da Binance")
-    print("[3] Backtest     → valida estratégia sobre histórico")
-    print("[4] Painel       → só a tela (precisa da API rodando)")
-    print("[5] Tudo         → API + painel; o bot inicia pela web (recomendado)")
-    print()
-    print("[0] Sair")
-    print()
+
+def _ask_history_days():
+
+    try:
+
+        answer = input("  Dias de histórico, 30, 60 ou 90 [90]: ").strip()
+
+    except (EOFError, KeyboardInterrupt):
+
+        answer = ""
+
+    return answer if answer in ("30", "60", "90") else "90"
 
 # =====================================================
 # SAFE TERMINATION
@@ -266,7 +304,9 @@ def start_optimizer():
         [
             sys.executable,
             "-m",
-            "backtest.optimizer.optimizer_engine"
+            "backtest.optimizer.optimizer_engine",
+            "--days",
+            _ask_history_days()
         ]
     )
 
@@ -608,6 +648,13 @@ def start_fullstack():
 
 def main():
 
+    # console em cp1252 ou saída redirecionada não pode derrubar o menu
+    for stream in (sys.stdout, sys.stderr):
+
+        if hasattr(stream, "reconfigure"):
+
+            stream.reconfigure(errors="replace")
+
     if not validate_environment():
 
         return
@@ -623,10 +670,10 @@ def main():
         try:
 
             option = input(
-                "Opção: "
+                "  Opção: "
             )
 
-        except KeyboardInterrupt:
+        except (KeyboardInterrupt, EOFError):
 
             print()
 

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 
 import asyncio
+import contextlib
+import io
 import json
 import os
 
@@ -118,18 +120,21 @@ def _evaluate_combination(task: dict) -> dict:
 
     try:
 
-        for dataset in train_datasets:
+        # milhares de linhas de sinal por worker tornavam o console ilegível (o log em arquivo continua)
+        with contextlib.redirect_stdout(io.StringIO()):
 
-            market_structure_service.reset()
+            for dataset in train_datasets:
 
-            replay = ReplayEngine(
-                csv_path=dataset,
-                user_id=user_id
-            )
+                market_structure_service.reset()
 
-            asyncio.run(
-                replay.replay()
-            )
+                replay = ReplayEngine(
+                    csv_path=dataset,
+                    user_id=user_id
+                )
+
+                asyncio.run(
+                    replay.replay()
+                )
 
         metrics = MetricsEngine().generate(user_id)
 
@@ -240,6 +245,8 @@ class OptimizerEngine:
     # core/config/config_loader.py on the Runner's next start --
     # exactly as if it had passed validation cleanly.
 
+    used_synthetic = False
+
     BLOCKING_VERDICTS = (
         "PROMISING_BUT_SUSPICIOUS",
 
@@ -270,6 +277,7 @@ class OptimizerEngine:
 
     def _prepare_datasets(self):
 
+
         try:
 
             asyncio.run(
@@ -277,6 +285,8 @@ class OptimizerEngine:
             )
 
         except Exception as error:
+
+            self.used_synthetic = True
 
             log(
                 "SYSTEM",
@@ -710,6 +720,8 @@ class OptimizerEngine:
 
         if not results:
 
+            clear_progress()
+
             ReportRenderer.print_header(
                 "OPTIMIZER VALIDATION REPORT"
             )
@@ -918,6 +930,28 @@ class OptimizerEngine:
             verdict["status"]
             not in self.BLOCKING_VERDICTS
         )
+
+        # nunca salvar configuração que perdeu na validação ou que veio de dados de exemplo
+        if (
+            self.used_synthetic
+            or validation_metrics["pnl"] <= 0
+            or validation_metrics["expectancy"] <= 0
+        ):
+
+            config_save_allowed = False
+
+            log(
+                "OPTIMIZER",
+                (
+                    "CONFIG NÃO SERÁ SALVA: "
+                    + (
+                        "resultado obtido com dados de exemplo, não com o mercado real"
+                        if self.used_synthetic
+                        else "a validação não deu lucro"
+                    )
+                ),
+                "WARNING"
+            )
 
         # =====================================================
         # OPTIMIZER VALIDATION REPORT
