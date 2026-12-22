@@ -56,7 +56,7 @@ describe("api.request (via getDashboard)", () => {
 
     await expect(api.getDashboard()).rejects.toMatchObject({
       status: 500,
-      message: "Request failed (500)",
+      message: "Falha na requisição (500)",
     });
   });
 

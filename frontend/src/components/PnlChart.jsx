@@ -30,7 +30,7 @@ function CustomTooltip({ active, payload }) {
 
 export function PnlChart({ trades }) {
   if (!trades || trades.length === 0) {
-    return <div className="empty-state">No closed trades to chart yet.</div>;
+    return <div className="empty-state">Ainda não há trades fechados para o gráfico.</div>;
   }
 
   const data = trades.map((trade, index) => ({
@@ -43,18 +43,19 @@ export function PnlChart({ trades }) {
   const domainPadding = maxAbs * 1.3;
 
   return (
+    <div role="img" aria-label={`PnL dos últimos ${data.length} trades; valores na tabela de trades fechados.`}>
     <ResponsiveContainer width="100%" height={180}>
       <BarChart data={data} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
         <CartesianGrid stroke="#232b38" vertical={false} />
         <XAxis
           dataKey="index"
-          tick={{ fill: "#566073", fontSize: 11, fontFamily: "JetBrains Mono" }}
+          tick={{ fill: "#7c8699", fontSize: 11, fontFamily: "JetBrains Mono" }}
           axisLine={{ stroke: "#232b38" }}
           tickLine={false}
         />
         <YAxis
           domain={[-domainPadding, domainPadding]}
-          tick={{ fill: "#566073", fontSize: 11, fontFamily: "JetBrains Mono" }}
+          tick={{ fill: "#7c8699", fontSize: 11, fontFamily: "JetBrains Mono" }}
           axisLine={false}
           tickLine={false}
           width={56}
@@ -69,5 +70,6 @@ export function PnlChart({ trades }) {
         </Bar>
       </BarChart>
     </ResponsiveContainer>
+    </div>
   );
 }

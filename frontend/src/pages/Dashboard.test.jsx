@@ -65,7 +65,7 @@ describe("Dashboard", () => {
 
     render(<Dashboard />);
 
-    expect(screen.getByText(/connecting to the engine/i)).toBeInTheDocument();
+    expect(screen.getByText(/conectando ao motor/i)).toBeInTheDocument();
   });
 
   it("renders portfolio data once the dashboard fetch resolves", async () => {
@@ -76,13 +76,13 @@ describe("Dashboard", () => {
     render(<Dashboard />);
 
     await waitFor(() =>
-      expect(screen.getByText("Trading Session")).toBeInTheDocument(),
+      expect(screen.getByRole("heading", { name: "Monitor" })).toBeInTheDocument(),
     );
 
     expect(screen.getByText("$1,234.56")).toBeInTheDocument();
-    expect(screen.getByText("Market feed live")).toBeInTheDocument();
+    expect(screen.getByText("Feed de mercado ativo")).toBeInTheDocument();
     expect(
-      screen.getByText("No open positions. The bot is watching the market."),
+      screen.getByText("Nenhuma posição aberta. O robô está observando o mercado."),
     ).toBeInTheDocument();
   });
 
@@ -96,7 +96,7 @@ describe("Dashboard", () => {
     render(<Dashboard />);
 
     await waitFor(() =>
-      expect(screen.getByText("Can't reach the API")).toBeInTheDocument(),
+      expect(screen.getByText("Não foi possível conectar à API")).toBeInTheDocument(),
     );
 
     expect(
@@ -118,7 +118,7 @@ describe("Dashboard", () => {
     render(<Dashboard />);
 
     await waitFor(() =>
-      expect(screen.getByText("Feed down")).toBeInTheDocument(),
+      expect(screen.getByText("Feed fora do ar")).toBeInTheDocument(),
     );
   });
 });

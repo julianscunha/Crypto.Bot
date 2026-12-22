@@ -1,8 +1,10 @@
+import { reasonLabel } from "../lib/labels";
+
 function ReasonRow({ label, count, tone }) {
   return (
     <div className="reason-row">
       <span className={`reason-row__dot reason-row__dot--${tone}`} />
-      <span className="reason-row__label">{label}</span>
+      <span className="reason-row__label">{reasonLabel(label)}</span>
       <span className="reason-row__count mono">{count}</span>
     </div>
   );
@@ -20,7 +22,7 @@ export function EventLog({ runtime }) {
   if (!hasAny) {
     return (
       <div className="empty-state">
-        No signal activity recorded yet this session.
+        Nenhum sinal registrado nesta sessão.
       </div>
     );
   }
@@ -30,7 +32,7 @@ export function EventLog({ runtime }) {
       {executedEntries.length > 0 && (
         <div className="event-log__group">
           <span className="event-log__group-title tone-positive">
-            EXECUTION
+            Execuções
           </span>
           {executedEntries.map(([reason, count]) => (
             <ReasonRow key={reason} label={reason} count={count} tone="positive" />
@@ -41,7 +43,7 @@ export function EventLog({ runtime }) {
       {blockedEntries.length > 0 && (
         <div className="event-log__group">
           <span className="event-log__group-title tone-warning">
-            BLOCKED SIGNALS
+            Sinais bloqueados
           </span>
           {blockedEntries.map(([reason, count]) => (
             <ReasonRow key={reason} label={reason} count={count} tone="warning" />

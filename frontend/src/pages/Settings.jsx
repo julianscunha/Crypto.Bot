@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from "react";
+import { unsaved } from "../lib/unsaved";
 import { usePolling } from "../hooks/usePolling";
 import { api, ApiError } from "../api/client";
 import { Panel } from "../components/Panel";
@@ -155,7 +156,6 @@ export function Settings() {
     <div className="settings">
       <header className="dashboard__header">
         <div>
-          <span className="dashboard__eyebrow">Configuração</span>
           <h1 className="dashboard__title">Configurações</h1>
         </div>
       </header>
@@ -246,13 +246,41 @@ function ParamsForm({ settings, onSaved }) {
     validatePairs();
   }, []);
 
+  const hasDirty = Object.keys(dirty).length > 0;
+
+  // não sobrescrever o que o usuário está editando; no mount o useState já basta
+  const synced = useRef(settings);
   useEffect(() => {
+    if (hasDirty || synced.current === settings) return;
+    synced.current = settings;
+    setValues(buildValues(settings));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings]);
+
+  useEffect(() => {
+    unsaved.current = hasDirty;
+    return () => { unsaved.current = false; };
+  }, [hasDirty]);
+
+  useEffect(() => {
+    if (msg?.type !== "success") return;
+    const t = setTimeout(() => setMsg(null), 8000);
+    return () => clearTimeout(t);
+  }, [msg]);
+
+  const errors = {};
+  GROUPS.forEach(g => g.fields.forEach(f => {
+    const error = dirty[f.key] && fieldError(f, values[f.key]);
+    if (error) errors[f.key] = error;
+  }));
+  const hasErrors = Object.keys(errors).length > 0;
+  const barVisible = hasDirty || msg != null;
+
+  function discard() {
     setValues(buildValues(settings));
     setDirty({});
     setMsg(null);
-  }, [settings]);
-
-  const hasDirty = Object.keys(dirty).length > 0;
+  }
   const needsRestart = Object.keys(dirty).some(k => restartRequiredKeys.has(k));
 
   function handleChange(key, value) {
@@ -312,7 +340,12 @@ function ParamsForm({ settings, onSaved }) {
 
   return (
     <>
-      <Panel eyebrow="Feed de dados" title="Pares monitorados e mercado" className="dashboard__span-2">
+      <nav className="section-nav dashboard__span-2" aria-label="Seções">
+        <a href="#grp-pairs">Pares e mercado</a>
+        {GROUPS.map(g => <a key={g.id} href={`#grp-${g.id}`}>{g.title}</a>)}
+      </nav>
+
+      <Panel id="grp-pairs" title="Pares monitorados e mercado" className="dashboard__span-2">
         <div className="pairs-market-layout">
           <div className="pairs-market-layout__pairs">
             <p className="settings__intro" style={{marginBottom: "0.75rem"}}>
@@ -325,6 +358,8 @@ function ParamsForm({ settings, onSaved }) {
                 {validPairs.map(pair => (
                   <button
                     key={pair}
+                    type="button"
+                    aria-pressed={values.symbols.includes(pair)}
                     className={`pair-btn ${values.symbols.includes(pair) ? "pair-btn--active" : ""}`}
                     onClick={() => togglePair(pair)}
                     disabled={isSaving}
@@ -356,13 +391,14 @@ function ParamsForm({ settings, onSaved }) {
       </Panel>
 
       {GROUPS.map(group => (
-        <Panel key={group.id} eyebrow={group.eyebrow} title={group.title}>
+        <Panel key={group.id} id={`grp-${group.id}`} title={group.title}>
           <div className="param-grid">
             {group.fields.map(f => (
               <ParamField
                 key={f.key}
                 field={f}
                 value={values[f.key]}
+                error={errors[f.key]}
                 onChange={val => handleChange(f.key, val)}
                 disabled={isSaving}
               />
@@ -373,19 +409,26 @@ function ParamsForm({ settings, onSaved }) {
 
       {/* Barra de salvar sticky -- única para toda a tela, só
           aparece quando há alteração pendente. */}
-      <div className={`params-save-bar ${hasDirty ? "params-save-bar--visible" : ""}`}>
+      <div className={`params-save-bar ${barVisible ? "params-save-bar--visible" : ""}`} inert={!barVisible}>
         <div className="params-save-bar__inner">
           {needsRestart && (
             <span className="restart-badge"><Icon name="warning" size={11} /> Requer reinicialização do bot</span>
           )}
           {msg && (
-            <span className={`params-save-bar__msg params-save-bar__msg--${msg.type}`}>
+            <span className={`params-save-bar__msg params-save-bar__msg--${msg.type}`} role="status">
               {msg.text}
             </span>
           )}
+          {hasErrors && (
+            <span className="params-save-bar__msg params-save-bar__msg--error">Corrija os campos marcados.</span>
+          )}
+          {hasDirty && (
+            <button type="button" className="button button--ghost" onClick={discard} disabled={isSaving}>Descartar</button>
+          )}
           <button
+            type="button"
             className="button button--primary"
-            disabled={!hasDirty || isSaving}
+            disabled={!hasDirty || isSaving || hasErrors}
             onClick={handleSave}
           >
             {isSaving ? "Salvando…" : "Salvar alterações"}
@@ -400,7 +443,16 @@ function ParamsForm({ settings, onSaved }) {
 // CAMPO DE PARÂMETRO
 // =====================================================
 
-function ParamField({ field, value, onChange, disabled }) {
+function fieldError(field, raw) {
+  if (field.type !== "int" && field.type !== "float") return null;
+  if (String(raw).trim() === "") return "Informe um valor.";
+  const n = Number(raw);
+  if (field.type === "int" && !Number.isInteger(n)) return "Use um número inteiro.";
+  if (!(n >= field.min && n <= field.max)) return `Use um valor entre ${field.min} e ${field.max}.`;
+  return null;
+}
+
+function ParamField({ field, value, error, onChange, disabled }) {
   const timerRef = useRef(null);
   const [showHint, setShowHint] = useState(false);
 
@@ -413,20 +465,27 @@ function ParamField({ field, value, onChange, disabled }) {
   }
 
   const controlId = `field-${field.key}`;
+  const hintId = `${controlId}-hint`;
+  const errorId = `${controlId}-error`;
+  const describedBy = error ? `${hintId} ${errorId}` : hintId;
 
   return (
     <div className="param-field">
-      <div className="param-field__label-row">
-        <label
-          className="param-field__label"
-          htmlFor={controlId}
-          onMouseEnter={handleLabelEnter}
-          onMouseLeave={handleLabelLeave}
+      <div className="param-field__label-row" onMouseEnter={handleLabelEnter} onMouseLeave={handleLabelLeave}>
+        <label className="param-field__label" htmlFor={controlId}>{field.label}</label>
+        <button
+          type="button"
+          className="param-field__hint-icon"
+          aria-label="Ajuda sobre este campo"
+          aria-describedby={hintId}
+          onClick={() => setShowHint(true)}
+          onFocus={() => setShowHint(true)}
+          onBlur={() => setShowHint(false)}
+          onKeyDown={e => e.key === "Escape" && setShowHint(false)}
         >
-          {field.label}
-          <span className="param-field__hint-icon">?</span>
-        </label>
-        {showHint && <div className="param-hint" role="tooltip">{field.hint}</div>}
+          ?
+        </button>
+        <div id={hintId} className="param-hint" role="tooltip" hidden={!showHint}>{field.hint}</div>
       </div>
 
       {field.type === "bool" ? (
@@ -435,28 +494,32 @@ function ParamField({ field, value, onChange, disabled }) {
             id={controlId}
             type="checkbox"
             checked={value === true || value === "true"}
+            aria-describedby={describedBy}
             onChange={e => onChange(e.target.checked)}
             disabled={disabled}
           />
           <span>{value === true || value === "true" ? "Ativado" : "Desativado"}</span>
         </label>
       ) : field.type === "select" ? (
-        <select id={controlId} className="input" value={value} onChange={e => onChange(e.target.value)} disabled={disabled}>
+        <select id={controlId} aria-describedby={describedBy} className="input" value={value} onChange={e => onChange(e.target.value)} disabled={disabled}>
           {field.options.map(o => <option key={o} value={o}>{o}</option>)}
         </select>
       ) : (
         <input
           id={controlId}
           type={field.type === "text" ? "text" : "number"}
-          className="input"
+          className={`input ${error ? "input--invalid" : ""}`}
           value={value}
           step={field.type === "float" ? "any" : 1}
           min={field.min}
           max={field.max}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
           onChange={e => onChange(e.target.value)}
           disabled={disabled}
         />
       )}
+      {error && <span id={errorId} className="field__hint field__hint--error" role="alert">{error}</span>}
     </div>
   );
 }

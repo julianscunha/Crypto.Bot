@@ -16,7 +16,8 @@ export function usePolling(fetcher, intervalMs = 3000) {
   const refresh = useCallback(async () => {
     try {
       const result = await fetcherRef.current();
-      setData(result);
+      // mantém a mesma referência se nada mudou, para não resetar formulários
+      setData((prev) => (JSON.stringify(prev) === JSON.stringify(result) ? prev : result));
       setError(null);
     } catch (err) {
       setError(err);

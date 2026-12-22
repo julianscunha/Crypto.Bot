@@ -84,7 +84,7 @@
 .nav__item--active {
   background: var(--bg-panel-raised);
   color: var(--text-primary);
-  box-shadow: inset 2px 0 0 var(--signal-positive);
+  background: var(--signal-positive-dim);
 }
 
 .shell__bottom {
@@ -112,7 +112,6 @@
 
 .status-dot--ok {
   background: var(--signal-positive);
-  box-shadow: 0 0 8px var(--signal-positive);
 }
 
 .status-dot--off {
@@ -142,13 +141,19 @@
   font-family: var(--font-mono);
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
+}
+
+.shell__mode--danger {
+  border: 1px solid var(--signal-negative);
+  background: var(--signal-negative-dim);
+  padding: 0 5px;
 }
 
 .shell__ping {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.02em;
 }
 
@@ -169,6 +174,7 @@
   transition: all 0.15s ease;
   letter-spacing: 0.05em;
   text-transform: uppercase;
+  gap: 8px;
 }
 
 .runner-toggle--stop {
@@ -180,7 +186,6 @@
 .runner-toggle--stop:hover:not(:disabled) {
   background: var(--signal-negative);
   color: var(--bg-base);
-  box-shadow: 0 0 12px var(--signal-negative);
 }
 
 .runner-toggle--start {
@@ -192,7 +197,6 @@
 .runner-toggle--start:hover:not(:disabled) {
   background: var(--signal-positive);
   color: var(--bg-base);
-  box-shadow: 0 0 12px var(--signal-positive);
 }
 
 .runner-toggle:disabled {
@@ -201,7 +205,7 @@
 }
 
 .runner-error {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--signal-negative);
   padding: 0 4px;
   line-height: 1.4;
@@ -214,16 +218,16 @@
 
 @media (max-width: 860px) {
   .shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
   }
 
   .shell__sidebar {
     position: static;
     height: auto;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
+    min-width: 0;
     padding: 12px 16px;
+    gap: 10px;
   }
 
   .brand {
@@ -231,20 +235,30 @@
   }
 
   .nav {
+    flex: none;
     flex-direction: row;
+    overflow-x: auto;
+  }
+
+  .nav__item {
+    flex: 1 0 auto;
+    min-height: 44px;
+    padding: 10px 6px;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  .shell__bottom {
+    padding-top: 0;
   }
 
   .shell__status {
     border-top: none;
-    margin-top: 0;
     padding: 0;
   }
 
-  .shell__status-text {
-    display: none;
-  }
-
   .shell__main {
-    padding: 20px 16px 40px;
+    min-width: 0;
+    padding: 20px 16px 120px;
   }
 }
