@@ -97,6 +97,17 @@ def mode_change_block_reason() -> str | None:
     return None
 
 
+def balance_block_reason(report: dict) -> str | None:
+
+    # checagem do "iniciar bot", igual no menu e no painel. Com posição
+    # ou compra pendente o bot sobe mesmo sem saldo livre
+    if report["allowed"] or has_position_to_manage():
+
+        return None
+
+    return report["reason"] or "Saldo insuficiente para iniciar o bot."
+
+
 def claim_tool():
 
     reason = tool_block_reason()

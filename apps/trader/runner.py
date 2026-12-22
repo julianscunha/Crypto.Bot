@@ -779,28 +779,6 @@ def _refuse_second_runner():
         raise SystemExit(reason)
 
 
-def _require_balance():
-
-    # mesma trava do ▶ no painel web
-    from core.services.startup_balance_service import build_startup_balance_report
-
-    from core.services.process_guard import has_position_to_manage
-
-    if has_position_to_manage():
-
-        return
-
-    report = asyncio.run(build_startup_balance_report())
-
-    # só falta de saldo confirmada: uma consulta que falhou não pode
-    # impedir o bot de subir (em live, _sync_live_account já aborta)
-    if not report["allowed"] and report["shortfall"] > 0:
-
-        raise SystemExit(
-            report["reason"] or "Saldo insuficiente para iniciar o bot."
-        )
-
-
 if __name__ == "__main__":
 
     _refuse_second_runner()
@@ -818,8 +796,6 @@ if __name__ == "__main__":
         from core.utils.event_loop import configure_event_loop
 
         configure_event_loop()
-
-        _require_balance()
 
         asyncio.run(
             _run_with_graceful_shutdown()

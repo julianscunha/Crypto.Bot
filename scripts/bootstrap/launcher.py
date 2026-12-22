@@ -297,6 +297,17 @@ def run_process(
 
 def start_runner():
 
+    from core.services.process_guard import balance_block_reason
+    from core.services.startup_balance_service import build_startup_balance_report
+
+    reason = balance_block_reason(asyncio.run(build_startup_balance_report()))
+
+    if reason:
+
+        log("SYSTEM", reason, "ERROR")
+
+        return
+
     run_process(
         [
             sys.executable,

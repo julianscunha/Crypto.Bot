@@ -24,30 +24,29 @@ def test_same_rules_for_bot_and_tools(
     assert (process_guard.tool_block_reason() is None) is can_start_tool
 
 
-def test_runner_refuses_to_start_without_balance(monkeypatch):
-    from apps.trader import runner
+def test_menu_does_not_start_the_bot_without_balance(monkeypatch):
+    from scripts.bootstrap import launcher
 
     async def report():
-        return {"allowed": False, "reason": "sem saldo", "shortfall": 1.0}
+        return {"allowed": False, "reason": "sem saldo"}
 
     monkeypatch.setattr(
         "core.services.startup_balance_service.build_startup_balance_report",
         report
     )
+    started = []
+    monkeypatch.setattr(launcher, "run_process", started.append)
 
-    with pytest.raises(SystemExit, match="sem saldo"):
-        runner._require_balance()
+    launcher.start_runner()
+
+    assert started == []
 
 
-def test_runner_starts_when_only_the_price_lookup_failed(monkeypatch):
-    from apps.trader import runner
+def test_open_position_lets_the_bot_start_without_balance():
+    from data.storage.repositories.trades_repository import trades_repository
 
-    async def report():
-        return {"allowed": False, "reason": "rede", "shortfall": 0.0}
+    report = {"allowed": False, "reason": "sem saldo"}
+    assert process_guard.balance_block_reason(report) == "sem saldo"
 
-    monkeypatch.setattr(
-        "core.services.startup_balance_service.build_startup_balance_report",
-        report
-    )
-
-    runner._require_balance()
+    trades_repository.add_pending(0, "BTCUSDT", 100.0, 1.0, "cb-1")
+    assert process_guard.balance_block_reason(report) is None

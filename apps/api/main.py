@@ -738,13 +738,11 @@ async def runner_start(request: Request):
         raise HTTPException(status_code=409, detail=cli_reason)
 
     balance_report = await build_startup_balance_report()
-    from core.services.process_guard import has_position_to_manage
+    from core.services.process_guard import balance_block_reason
 
-    if not balance_report["allowed"] and not has_position_to_manage():
-        raise HTTPException(
-            status_code=409,
-            detail=balance_report["reason"] or "Saldo insuficiente para iniciar o bot."
-        )
+    reason = balance_block_reason(balance_report)
+    if reason:
+        raise HTTPException(status_code=409, detail=reason)
 
     try:
 
