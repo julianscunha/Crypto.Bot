@@ -877,3 +877,31 @@ class TestRateLimitRetry:
         )
 
         assert result == 3.0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("accepted", [True, False])
+async def test_oco_timeout_is_checked_before_reporting_failure(
+    monkeypatch, accepted
+):
+    from core.services.binance_trading_client import BinanceTradingError
+
+    async def fake_request(self, method, path, params, signed):
+        if method == "GET" and accepted:
+            return {"orderListId": 9}
+        raise BinanceTradingError("timeout")
+
+    monkeypatch.setattr(BinanceTradingClient, "_request", fake_request)
+    monkeypatch.setattr(
+        "core.services.binance_trading_client.OCO_LOOKUP_DELAYS_SECONDS",
+        (0, 0)
+    )
+
+    client = BinanceTradingClient("k", "s", testnet=True)
+    call = client.place_oco_sell_order("BTCUSDT", 1.0, 110.0, 95.0, 94.9)
+
+    if accepted:
+        assert (await call)["orderListId"] == 9
+    else:
+        with pytest.raises(BinanceTradingError):
+            await call

@@ -72,6 +72,10 @@ from core.services.binance_trading_client import (
     _fmt_price,
 )
 
+from core.services.exchange_filters import (
+    format_quantity
+)
+
 from core.services.position_lifecycle_service import (
     PositionLifecycleService
 )
@@ -379,6 +383,23 @@ class ExecutionRouter:
             +
             take_profit_distance
         )
+
+        # comissão cobrada na própria moeda comprada reduz o saldo: OCO,
+        # venda de emergência e registro usam só o que dá para vender
+        commission = sum(
+            float(fill["commission"])
+            for fill in entry_response.get("fills", [])
+            if payload.symbol.startswith(fill["commissionAsset"])
+        )
+
+        if commission:
+
+            executed_quantity = float(
+                format_quantity(
+                    payload.symbol,
+                    executed_quantity - commission
+                )
+            )
 
         # =================================================
         # STEP 2: PROTECTIVE OCO

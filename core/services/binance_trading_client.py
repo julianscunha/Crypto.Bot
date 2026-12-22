@@ -103,6 +103,8 @@ MAX_RATE_LIMIT_RETRIES = 3
 
 DEFAULT_RATE_LIMIT_RETRY_SECONDS = 2
 
+OCO_LOOKUP_DELAYS_SECONDS = (0, 1, 3)
+
 
 async def oco_sold_quantity(client, symbol: str, status: dict) -> float:
     """
@@ -671,7 +673,12 @@ class BinanceTradingClient:
         place_market_order's client_order_id.
         """
 
-        return await self._request(
+        list_client_order_id = (
+            list_client_order_id
+            or self._generate_client_order_id()
+        )
+
+        request = self._request(
 
             "POST",
 
@@ -684,10 +691,7 @@ class BinanceTradingClient:
 
                 "quantity": _fmt_qty(symbol, quantity),
 
-                "listClientOrderId": (
-                    list_client_order_id
-                    or self._generate_client_order_id()
-                ),
+                "listClientOrderId": list_client_order_id,
 
                 "aboveType": "TAKE_PROFIT_LIMIT",
 
@@ -710,6 +714,38 @@ class BinanceTradingClient:
 
             signed=True
         )
+
+        try:
+
+            return await request
+
+        except BinanceTradingError as error:
+
+            # sem resposta (rede/timeout): a OCO pode ter sido aceita, e
+            # vender "por falta de proteção" com ela ativa seria errado
+            if error.binance_code not in (None, -1000, -1001, -1006, -1007):
+
+                raise
+
+            # a OCO recém-aceita pode demorar a aparecer
+            for delay in OCO_LOOKUP_DELAYS_SECONDS:
+
+                await asyncio.sleep(delay)
+
+                try:
+
+                    return await self._request(
+                        "GET",
+                        "/api/v3/orderList",
+                        {"origClientOrderId": list_client_order_id},
+                        signed=True
+                    )
+
+                except BinanceTradingError:
+
+                    pass
+
+            raise
 
     # =====================================================
     # CANCEL

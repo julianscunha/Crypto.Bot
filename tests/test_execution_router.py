@@ -898,3 +898,38 @@ class TestOcoRequestWithRealClient:
 
         assert result.reason == "LIVE_OCO_FAILED_POSITION_CLOSED"
         assert sent[-1][1]["side"] == "SELL"
+
+
+@pytest.mark.asyncio
+async def test_base_asset_commission_reduces_oco_quantity():
+
+    sent = []
+
+    async def fake_request(self, method, path, params, signed):
+
+        sent.append(params)
+
+        if path == "/api/v3/orderList/oco":
+            return {"orderListId": 7}
+
+        return {
+            "executedQty": "1.0",
+            "cummulativeQuoteQty": "100.0",
+            "fills": [{"commission": "0.001", "commissionAsset": "BTC"}]
+        }
+
+    with patch(
+        "core.services.execution_router.settings.MODE", "live"
+    ), patch(
+        "core.services.execution_router.settings.BINANCE_TESTNET", True
+    ), patch.object(
+        BinanceTradingClient, "_request", new=fake_request
+    ):
+
+        payload = _make_payload(user_id=999_000_097)
+        payload.symbol = "BTCUSDT"
+
+        result = await ExecutionRouter()._execute_live(payload)
+
+    assert float(sent[1]["quantity"]) == pytest.approx(0.999)
+    assert result.trade.quantity == pytest.approx(0.999)
