@@ -28,9 +28,6 @@ from core.utils.console_logger import (
     log
 )
 
-from core.config.trading_config import (
-    TRADING_CONFIG
-)
 
 from core.state.market_state import (
     market_state
@@ -68,12 +65,6 @@ class ExecutionAgent:
 
         self.execution_router = (
             execution_router
-        )
-
-        self.execution_mode = (
-            TRADING_CONFIG[
-                "runtime_mode"
-            ]
         )
 
         self.bus.subscribe(
@@ -165,7 +156,7 @@ class ExecutionAgent:
         market_state.register_approved_signal()
 
         market_state.register_order_execution(
-            self.execution_mode
+            settings.MODE.upper()
         )
 
         # =================================================
@@ -186,7 +177,7 @@ class ExecutionAgent:
         log(
             "EXECUTION",
             (
-                f"{self.execution_mode} "
+                f"{settings.MODE.upper()} "
                 f"{payload.signal} "
                 f"entry={executed_entry_price} "
                 f"qty={payload.quantity}"
