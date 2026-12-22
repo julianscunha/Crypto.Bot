@@ -40,6 +40,8 @@ structure.txt
 .idea/
 
 # Dev tooling scratch
+.claude/settings.local.json
+.remember/
 .playwright-mcp/
 frontend/.vite/
 

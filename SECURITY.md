@@ -33,7 +33,7 @@ interessa:
 
 - Bugs de lógica de trading (estratégia ruim, cálculo de risco discutível)
   — abra uma issue normal.
-- Falta de validação contra a Binance real em ambiente de testnet/mainnet
+- Falta de validação contra a Binance real na mainnet
   — já é uma limitação conhecida e documentada no [`README.md`](README.md#maturidade-do-projeto).
 - Problemas de UI/UX — issue normal.
 

@@ -1608,9 +1608,8 @@ automatizados do frontend`, `DEPLOY (Docker)`) e em `CURRENT STATUS`.
 
 ## Próximos módulos
 
-- Validação manual contra a Binance Testnet real (ver checklist em
-  `LIVE TRADING` acima) — o maior gap restante, fora do alcance deste
-  ambiente de desenvolvimento.
+- Tratar timeout de ordem a mercado e falha ao carregar os filtros da exchange
+  (ver `CURRENT STATUS`).
 - PostgreSQL
 - Redis streams
 - distributed locking
@@ -1633,81 +1632,12 @@ automatizados do frontend`, `DEPLOY (Docker)`) e em `CURRENT STATUS`.
 
 # CURRENT STATUS
 
-```text
-Core Infrastructure .......... 96%
-Trading Engine ............... 93%
-Lifecycle Engine ............. 94%
-Portfolio Engine ............. 90%
-Persistence Layer ............. 90%
-Exchange Integration .......... 78%
-Risk & Analytics ............... 85%
-Production Hardening .......... 92%
-Frontend ....................... 75%
-Deploy (Docker) ................ 90%
+Validado manualmente na **Binance Testnet** (2026-12-22): compra com OCO,
+OCO executada, cancelada, erro de consulta e ordem órfã.
 
-TOTAL: ~88%
-```
+Ainda não é seguro operar na mainnet:
 
-Um roadmap de 6 fases (ver `ROADMAP ATUAL` abaixo, seção "Fases
-concluídas") fechou a maior parte das lacunas concretas que sustentavam
-os números anteriores. Por módulo:
-
-**`Exchange Integration`** (50% → 78%) — dos três gaps concretos
-listados na versão anterior deste documento, dois foram fechados:
-
-1. ~~Sem rate-limit handling em `binance_trading_client.py`~~ — na
-   verdade já existia (`_request()`, `MAX_RATE_LIMIT_RETRIES=3`,
-   testado em `TestRateLimitRetry`); esta nota estava desatualizada,
-   não o código.
-2. ~~Sem reconciliação de startup~~ — implementada em
-   `core/services/startup_reconciler.py`: posição fechada enquanto o
-   bot estava offline, OCO confirmadamente sumida (só `-2013`
-   aciona fechamento de emergência automático — qualquer outro erro
-   apenas alerta), ordens órfãs na Binance sem trade local
-   correspondente, e trades legados sem `order_list_id`. Ver `LIVE
-   TRADING` acima para o detalhe completo e `tests/test_startup_reconciler.py`
-   para a cobertura.
-3. **Ainda em aberto: zero validação contra a API real da Binance**,
-   nem mesmo testnet — este ambiente de desenvolvimento não tem
-   acesso de rede a `api.binance.com` nem a `testnet.binance.vision`.
-   Todo teste mocka a camada HTTP. Um checklist de validação manual
-   (testnet, chaves reais de teste) está documentado logo acima, em
-   `LIVE TRADING`. Este é o maior gap restante do projeto como um
-   todo — nenhuma fase consegue fechá-lo sem acesso de rede real.
-
-**`Production Hardening`** (75% → 92%) — autenticação por token
-(`X-API-Token`/`API_ACCESS_TOKEN`), rate limiting (`slowapi`), handler
-global de exceção não tratada, shutdown gracioso via
-`SIGTERM`/`SIGINT` com flush final de runtime state, e alerta externo
-configurável via webhook (`core/services/alert_service.py`) — wireado
-tanto no caminho de posição desprotegida quanto nos três pontos
-`CRITICAL` novos da reconciliação de startup. `core/orchestrator/orchestrator.py`
-(stub morto) removido.
-
-**`Persistence Layer`** (84% → 90%) — `PRAGMA busy_timeout=5000` e
-`scripts/backup_db.py` (backup timestamped com rotação, usando a API
-de backup do `sqlite3` para uma cópia consistente mesmo em WAL).
-PostgreSQL permanece fora de escopo, por decisão explícita, não por
-lacuna.
-
-**`Frontend`** (60% → 75%) — página `Tools.jsx` (optimizer/backtest
-pela interface) documentada, antes ausente do README. Testes
-automatizados (Vitest + Testing Library) cobrindo o wrapper de API
-(`client.js`), `usePolling` e as páginas Dashboard/Operation/Settings —
-ainda sem cobertura de `Tools.jsx` nem dos componentes visuais
-menores (`TradesTable`, `PnlChart`, etc.), por isso não é 100%.
-
-**`Deploy (Docker)`** (módulo novo, 90%) — `Dockerfile` multi-stage +
-`docker-compose.yml`, testado manualmente de ponta a ponta (build das
-três imagens, containers saudáveis, Runner conectando de verdade ao
-WebSocket da Binance, `PUT /settings` persistindo via bind mount do
-`.env`). Ver `DEPLOY (Docker)` abaixo e `docs/DEPLOYMENT.md`.
-
-**Nota sobre estes percentuais:** os números acima são uma
-autoavaliação qualitativa, não uma métrica calculada por uma
-metodologia formal (cobertura de linhas, requisitos fechados, etc.)
-— trate-os como uma indicação aproximada de maturidade relativa entre
-módulos, não como um placar preciso. O maior gap restante do projeto
-inteiro é a falta de validação contra a Binance real (testnet ou
-mainnet) — item 3 de `Exchange Integration` acima — algo que só pode
-ser fechado manualmente, fora deste ambiente de desenvolvimento.
+- timeout em ordem a mercado deixa o resultado ambíguo e não é tratado;
+- se os filtros da exchange não carregarem, o bot usa valores padrão;
+- o desconto da comissão na moeda comprada só tem teste automatizado (a Testnet não cobra comissão);
+- em posição reconciliada, preço de saída e PnL são aproximados.

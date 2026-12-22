@@ -14,7 +14,6 @@
   <a href="https://github.com/julianscunha/Crypto.Bot/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/julianscunha/Crypto.Bot/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Python" src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white">
   <img alt="React" src="https://img.shields.io/badge/react-19-149eca?logo=react&logoColor=white">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-649%20passing-2ea44f">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-blue">
   <a href="CONTRIBUTING.md"><img alt="PRs Welcome" src="https://img.shields.io/badge/PRs-welcome-brightgreen"></a>
   <a href="SECURITY.md"><img alt="Security Policy" src="https://img.shields.io/badge/security-policy-purple"></a>
@@ -35,8 +34,7 @@
 > oferecido para fins educacionais e de pesquisa. O modo `paper` (simulado)
 > é o padrão e a forma recomendada de explorar o projeto; o modo `live`
 > exige três confirmações explícitas (veja [Segurança e guardrails](#segurança-e-guardrails))
-> e ainda não foi validado contra a API real da Binance neste ambiente de
-> desenvolvimento — veja [Maturidade do projeto](#maturidade-do-projeto).
+> e só foi validado na Testnet, nunca na mainnet — veja [Maturidade do projeto](#maturidade-do-projeto).
 
 ## Por que Crypto.Bot?
 
@@ -49,21 +47,18 @@
   + `LIVE_TRADING_CONFIRMED=true`), checadas em pontos independentes do
   código. Fronteira de tenant/símbolo validada em `RiskAgent`/`ExecutionAgent`
   antes de qualquer cálculo de risco.
-- **Testado de verdade.** 649 testes automatizados (`pytest` + `pytest-asyncio`)
-  cobrindo os 5 agentes, o gate de live trading, reconciliação de startup e
-  o client da Binance — rodando em CI a cada PR, junto com o lint (`ruff`,
-  `oxlint`) e a suíte do frontend (`vitest`).
-- **Dashboard que parece produto, não painel de debug.** React 19 + Vite,
-  tema dark "terminal" desenhado para leitura rápida de números — equity,
-  PnL, drawdown, win rate e performance ajustada a risco (Sharpe, Sortino)
-  em tempo real.
+- **Testado de verdade.** Testes automatizados (`pytest` e `vitest`) cobrem os
+  5 agentes, o gate de live trading, a reconciliação de startup e o client da
+  Binance, rodando em CI junto com o lint (`ruff`, `oxlint`).
+- **Dashboard que começa pela segurança.** React 19 + Vite, temas claro e
+  escuro: diz se está tudo protegido antes de mostrar PnL, drawdown, preço e
+  performance ajustada a risco (Sharpe, Sortino).
 - **Backtest e optimizer com dados reais da Binance** (com fallback para
   fixtures sintéticas só se o fetch falhar) — rodáveis direto pela
   interface, com progresso em tempo real e histórico
   das últimas execuções.
 - **Honesto sobre o que ainda não foi validado.** Veja [Maturidade do
-  projeto](#maturidade-do-projeto) — preferimos um número exato do que
-  falta a uma promessa vaga de "100% pronto".
+  projeto](#maturidade-do-projeto).
 
 ---
 
@@ -214,12 +209,11 @@ ou trocar a estratégia, uma mudança localizada.
 
 ## Dashboard
 
-React + Vite, tema dark desenhado para leitura rápida em produção — não é
-uma tela de debug. Quatro telas:
+React + Vite, temas claro e escuro. Quatro telas:
 
-- **Monitor** — equity/PnL/drawdown em tempo real, win rate, trades abertos
-  e recém-fechados, atividade do pipeline de sinais, gráfico de PnL,
-  circuit breaker de risco diário e performance ajustada a risco.
+- **Monitor** — faixa de estado (proteção, feed, limites diários), patrimônio e
+  PnL, posições abertas com stop, alvo e proteção OCO, gráfico de preço, sinais,
+  trades fechados e performance ajustada a risco.
 - **Operação** — troca de modo (Paper/Live, com confirmação e reinício
   automático — bloqueado com posição aberta) e credenciais da Binance
   (segredos nunca são reenviados pela API depois de salvos).
@@ -265,7 +259,7 @@ pip install -r scripts/bootstrap/requirements.txt pytest pytest-asyncio pytest-c
 python -m pytest tests/
 ```
 
-649 testes, banco SQLite/`.env`/logs isolados e temporários — a suíte
+Os testes usam banco SQLite/`.env`/logs isolados e temporários — a suíte
 nunca toca `data/storage/trades.db`, o `.env` ou os `logs/` reais (veja
 `tests/conftest.py`). Roda em CI a cada PR junto com `ruff check`.
 
@@ -297,32 +291,19 @@ detalhe completo em `CLAUDE.md`/`AGENTS.md`:
 
 ## Maturidade do projeto
 
-Preferimos dizer exatamente o que já foi validado e o que ainda depende de
-teste manual, em vez de arredondar para "pronto":
+Validado manualmente na **Binance Testnet** (2026-12-22): compra com OCO,
+OCO executada, cancelada, erro de consulta e ordem órfã.
 
-```text
-Core Infrastructure ........... 96%
-Trading Engine ................ 93%
-Lifecycle Engine .............. 94%
-Portfolio Engine .............. 90%
-Persistence Layer ............. 90%
-Exchange Integration .......... 78%
-Risk & Analytics ............... 85%
-Production Hardening .......... 92%
-Frontend ....................... 75%
-Deploy (Docker) ................ 90%
+Ainda não é seguro operar na mainnet:
 
-TOTAL: ~88%
-```
+- timeout em ordem a mercado deixa o resultado ambíguo e não é tratado;
+- se os filtros da exchange não carregarem, o bot usa valores padrão;
+- o desconto da comissão na moeda comprada só tem teste automatizado (a Testnet não cobra comissão);
+- em posição reconciliada, preço de saída e PnL são aproximados.
 
-Esses números são autoavaliação qualitativa (não cobertura de linhas ou
-requisitos formais fechados) — trate como maturidade relativa entre
-módulos. O gap real, único e conhecido: **nenhuma parte do fluxo de
-execução foi validada contra a API real da Binance** (nem testnet) neste
-ambiente de desenvolvimento, por falta de acesso de rede — só pode ser
-feito manualmente, com um checklist dedicado em
-[`docs/README_FULL.md`](docs/README_FULL.md#live-trading). Use `paper`
-até rodar esse checklist você mesmo.
+Checklist de validação em
+[`docs/README_FULL.md`](docs/README_FULL.md#live-trading). Use `paper` até
+rodar você mesmo.
 
 ---
 
