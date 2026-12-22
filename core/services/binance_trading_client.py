@@ -426,7 +426,7 @@ class BinanceTradingClient:
                 raise BinanceTradingError(
                     (
                         f"Network error calling {method} {path}: "
-                        f"{error}. Order state on the exchange is "
+                        f"{type(error).__name__}. Order state on the exchange is "
                         "UNKNOWN -- do not assume it was not placed."
                     )
                 ) from error
