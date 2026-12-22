@@ -724,8 +724,16 @@ async def runner_start(request: Request):
             detail="O bot já está em execução."
         )
 
+    from core.services.process_guard import runner_block_reason
+
+    cli_reason = runner_block_reason()
+    if cli_reason:
+        raise HTTPException(status_code=409, detail=cli_reason)
+
     balance_report = await build_startup_balance_report()
-    if not balance_report["allowed"]:
+    from core.services.process_guard import has_position_to_manage
+
+    if not balance_report["allowed"] and not has_position_to_manage():
         raise HTTPException(
             status_code=409,
             detail=balance_report["reason"] or "Saldo insuficiente para iniciar o bot."
@@ -1090,6 +1098,13 @@ def _start_job(job_type: str, module: str, extra_args: list = None):
 
     from core.utils.runner_pid import read_runner_pid
     from core.services.process_manager_service import _is_process_alive
+
+    # ferramenta iniciada pelo menu CMD também bloqueia
+    from core.services.process_guard import tool_block_reason
+
+    cli_reason = tool_block_reason()
+    if cli_reason:
+        raise HTTPException(status_code=409, detail=cli_reason)
 
     pid = read_runner_pid()
     if is_managed_runner_alive() or (pid is not None and _is_process_alive(pid)):
@@ -1741,30 +1756,28 @@ async def update_settings(
     # interim. This is a hard block, not a warning -- the person
     # must close the position first.
 
+    # trocar Testnet/Mainnet também é trocar de modo
     is_mode_change = (
         payload.mode is not None
+        or (
+            payload.binance_testnet is not None
+            and payload.binance_testnet
+            != settings_repository.get_settings()["binance_testnet"]
+        )
     )
 
     if is_mode_change:
 
-        open_trades = (
+        from core.services.process_guard import mode_change_block_reason
 
-            trades_repository
-            .get_open_trades(
-                user_id=DEFAULT_USER_ID
-            )
-        )
+        reason = mode_change_block_reason()
 
-        if open_trades:
+        if reason:
 
             raise HTTPException(
                 status_code=409,
 
-                detail=(
-                    "Cannot switch modes while a position is open. "
-                    f"Close the {len(open_trades)} open "
-                    "position(s) first, then try again."
-                )
+                detail=reason
             )
 
     # symbols and kline_interval require a restart because the

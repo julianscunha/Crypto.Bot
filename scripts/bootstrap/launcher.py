@@ -101,11 +101,13 @@ def show_menu():
 
     from colorama import Fore, Style
 
-    from core.config.settings import settings
-    from core.config.trading_config import TRADING_CONFIG
+    from core.config import settings_repository
 
-    mode    = settings.MODE.upper()
-    testnet = getattr(settings, "BINANCE_TESTNET", True)
+    # sempre do .env: o painel web pode ter mudado com o menu aberto
+    current = settings_repository.get_settings()
+
+    mode    = current["mode"].upper()
+    testnet = current["binance_testnet"]
 
     # cor = risco do dinheiro em jogo, mesma convenção dos logs
     if mode != "LIVE":
@@ -118,7 +120,7 @@ def show_menu():
     if mode == "LIVE":
         balance_label = _live_balance_label()
     else:
-        balance_label = f"US$ {_br(TRADING_CONFIG.get('account_balance', '?'))} (simulado)"
+        balance_label = f"US$ {_br(current['account_balance'])} (simulado)"
 
     dim, bold, reset = Style.DIM, Style.BRIGHT, Style.RESET_ALL
     rule = f"  {dim}{'─' * 62}{reset}"
@@ -135,12 +137,12 @@ def show_menu():
     print(f"\n  {bold}Crypto.Bot{reset}")
     print(rule)
     fact("Modo", f"{color}{bold}{name}{reset}  {note}")
-    fact("Pares", f"{', '.join(settings.SYMBOLS)} · candles de {settings.KLINE_INTERVAL}")
+    fact("Pares", f"{current['symbols'].replace(',', ', ')} · candles de {current['kline_interval']}")
     fact("Saldo", balance_label)
     fact("Risco", (
-        f"{_br(TRADING_CONFIG.get('risk_per_trade_percent', '?'))}% por trade · "
-        f"retorno mínimo {_br(TRADING_CONFIG.get('minimum_risk_reward_ratio', '?'))} · "
-        f"até {getattr(settings, 'MAX_OPEN_POSITIONS', '?')} posições"
+        f"{_br(current['risk_per_trade_percent'])}% por trade · "
+        f"retorno mínimo {_br(current['minimum_risk_reward_ratio'])} · "
+        f"até {current['max_open_positions']} posições"
     ))
     print(rule)
 
@@ -152,6 +154,10 @@ def show_menu():
     group("Testar a estratégia (não envia ordens)")
     option("2", "Otimizador", "calibra TP/SL; pode levar horas")
     option("3", "Backtest", "roda o histórico; alguns minutos")
+
+    group("Configurar")
+    option("6", "Modo", "Paper, Testnet ou Mainnet (dinheiro real)")
+    option("7", "Moedas", "pares e tamanho do candle")
 
     print()
     option("0", "Sair", "")
@@ -719,6 +725,10 @@ def main():
 
         return
 
+    from dotenv import load_dotenv
+
+    from core.config import settings_repository
+
     while True:
 
         show_menu()
@@ -740,6 +750,28 @@ def main():
             )
 
             return
+
+        # o painel web pode ter gravado no .env: os processos filhos
+        # herdam este ambiente, então recarrega antes de iniciar algo
+        load_dotenv(settings_repository.ENV_PATH, override=True)
+
+        # =================================================
+        # CONFIGURAÇÃO (volta ao menu)
+        # =================================================
+
+        if option in ("6", "7"):
+
+            from scripts.bootstrap import config_menu
+
+            if option == "6":
+
+                config_menu.configure_mode()
+
+            else:
+
+                config_menu.configure_market()
+
+            continue
 
         # =================================================
         # RUNNER
@@ -813,7 +845,7 @@ def main():
 
             log(
                 "SYSTEM",
-                "Opção inválida. Digite um número de 0 a 5.",
+                "Opção inválida. Digite um número de 0 a 7.",
                 "WARNING"
             )
 

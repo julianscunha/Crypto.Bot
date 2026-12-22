@@ -575,6 +575,19 @@ class BinanceTradingClient:
             signed=True
         )
 
+    async def get_order_by_client_id(
+        self,
+        symbol: str,
+        client_order_id: str
+    ):
+
+        return await self._request(
+            "GET",
+            "/api/v3/order",
+            {"symbol": symbol, "origClientOrderId": client_order_id},
+            signed=True
+        )
+
     async def get_open_orders(
         self,
         symbol: str | None = None

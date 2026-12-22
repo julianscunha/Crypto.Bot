@@ -768,7 +768,40 @@ async def _run_with_graceful_shutdown():
 # ENTRYPOINT
 # =========================================================
 
+def _refuse_second_runner():
+
+    from core.services.process_guard import runner_block_reason
+
+    reason = runner_block_reason()
+
+    if reason:
+
+        raise SystemExit(reason)
+
+
+def _require_balance():
+
+    # mesma trava do ▶ no painel web
+    from core.services.startup_balance_service import build_startup_balance_report
+
+    from core.services.process_guard import has_position_to_manage
+
+    if has_position_to_manage():
+
+        return
+
+    report = asyncio.run(build_startup_balance_report())
+
+    if not report["allowed"]:
+
+        raise SystemExit(
+            report["reason"] or "Saldo insuficiente para iniciar o bot."
+        )
+
+
 if __name__ == "__main__":
+
+    _refuse_second_runner()
 
     write_runner_pid()
 
@@ -783,6 +816,8 @@ if __name__ == "__main__":
         from core.utils.event_loop import configure_event_loop
 
         configure_event_loop()
+
+        _require_balance()
 
         asyncio.run(
             _run_with_graceful_shutdown()

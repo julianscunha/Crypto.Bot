@@ -221,7 +221,7 @@ class TestLiveExecutionSuccess:
             "cummulativeQuoteQty": "100.5"
         }
 
-        async def fake_market_order(self, symbol, side, quantity):
+        async def fake_market_order(self, symbol, side, quantity, **kwargs):
 
             return entry_response
 
@@ -283,7 +283,7 @@ class TestLiveExecutionSuccess:
             "cummulativeQuoteQty": "100.0"
         }
 
-        async def fake_market_order(self, symbol, side, quantity):
+        async def fake_market_order(self, symbol, side, quantity, **kwargs):
 
             return entry_response
 
@@ -364,7 +364,7 @@ class TestLiveOrderTracking:
             "cummulativeQuoteQty": "100.0"
         }
 
-        async def fake_market_order(self, symbol, side, quantity):
+        async def fake_market_order(self, symbol, side, quantity, **kwargs):
 
             return entry_response
 
@@ -450,7 +450,7 @@ class TestLiveOrderTracking:
             "cummulativeQuoteQty": "100.0"
         }
 
-        async def fake_market_order(self, symbol, side, quantity):
+        async def fake_market_order(self, symbol, side, quantity, **kwargs):
 
             return entry_response
 
@@ -509,7 +509,7 @@ class TestLiveEntryFailure:
             self,
             symbol,
             side,
-            quantity
+            quantity, **kwargs
         ):
 
             raise BinanceTradingError(
@@ -569,7 +569,7 @@ class TestLiveEntryFailure:
             self,
             symbol,
             side,
-            quantity
+            quantity, **kwargs
         ):
 
             return {
@@ -649,7 +649,7 @@ class TestUnprotectedPositionHandling:
 
         call_log = []
 
-        async def fake_market_order(self, symbol, side, quantity):
+        async def fake_market_order(self, symbol, side, quantity, **kwargs):
 
             call_log.append(side)
 
@@ -717,7 +717,7 @@ class TestUnprotectedPositionHandling:
             "cummulativeQuoteQty": "100.0"
         }
 
-        async def fake_market_order(self, symbol, side, quantity):
+        async def fake_market_order(self, symbol, side, quantity, **kwargs):
 
             if side == "BUY":
 
@@ -791,7 +791,7 @@ class TestUnprotectedPositionHandling:
             "cummulativeQuoteQty": "100.0"
         }
 
-        async def fake_market_order(self, symbol, side, quantity):
+        async def fake_market_order(self, symbol, side, quantity, **kwargs):
 
             if side == "BUY":
 

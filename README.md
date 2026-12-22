@@ -114,7 +114,13 @@ valida o ambiente, instala as dependências Python automaticamente e mostra:
 [3] Backtest     -> backtest.runner
 [4] Painel       -> npm run dev (frontend/)
 [5] Tudo         -> API + painel (o bot inicia pela web)
+[6] Modo         -> Paper, Testnet ou Mainnet (dinheiro real)
+[7] Moedas       -> pares e tamanho do candle
 ```
+
+Menu e painel web usam o mesmo `.env`, o mesmo banco e as mesmas travas: um
+bot por vez, ferramentas só com o bot parado, e sem troca de modo com posição
+aberta.
 
 A opção `Tudo` sobe a API (`http://127.0.0.1:8000`) e o painel
 (`http://localhost:5173`), instalando `frontend/node_modules` se faltar. O bot

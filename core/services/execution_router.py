@@ -279,9 +279,29 @@ class ExecutionRouter:
                 reason="MAINNET_NOT_CONFIRMED"
             )
 
+        # compra anterior ainda sem desfecho (inclusive de antes do restart)
+        if self.positions.get_pending(payload.symbol):
+
+            return ExecutionResult(
+                success=False,
+
+                reason="SYMBOL_BLOCKED"
+            )
+
         # =================================================
         # STEP 1: MARKET ENTRY
         # =================================================
+
+        # gravado antes da ordem: se o processo morrer, o restart sabe
+        client_order_id = client._generate_client_order_id()
+
+        pending_id = self.positions.add_pending(
+            user_id=payload.user_id,
+            symbol=payload.symbol,
+            entry_price=payload.entry_price,
+            quantity=payload.quantity,
+            client_order_id=client_order_id
+        )
 
         try:
 
@@ -294,7 +314,9 @@ class ExecutionRouter:
 
                     side="BUY",
 
-                    quantity=payload.quantity
+                    quantity=payload.quantity,
+
+                    client_order_id=client_order_id
                 )
             )
 
@@ -319,6 +341,10 @@ class ExecutionRouter:
                         "conta: pode haver posição sem stop"
                     )
                 )
+
+            else:
+
+                self.positions.delete_pending(pending_id)
 
             return ExecutionResult(
                 success=False,
@@ -366,6 +392,8 @@ class ExecutionRouter:
                 ),
                 "ERROR"
             )
+
+            self.positions.delete_pending(pending_id)
 
             return ExecutionResult(
                 success=False,
@@ -460,7 +488,7 @@ class ExecutionRouter:
         # qualquer falha aqui deixa a posição sem stop, não só erro da Binance
         except Exception as error:
 
-            return await self._handle_unprotected_position(
+            result = await self._handle_unprotected_position(
 
                 client=client,
 
@@ -472,6 +500,12 @@ class ExecutionRouter:
 
                 error=error
             )
+
+            if result.reason == "LIVE_OCO_FAILED_POSITION_CLOSED":
+
+                self.positions.delete_pending(pending_id)
+
+            return result
 
         # =================================================
         # STEP 3: RECORD ONLY AFTER BOTH ORDERS SUCCEEDED
@@ -556,6 +590,8 @@ class ExecutionRouter:
 
                 reason="LIVE_POSITION_OPENED_RECORD_FAILED"
             )
+
+        self.positions.delete_pending(pending_id)
 
         log(
             "EXECUTION",

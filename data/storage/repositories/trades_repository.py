@@ -390,6 +390,104 @@ class TradesRepository:
             session.close()
 
     # =====================================================
+    # COMPRA LIVE EM ANDAMENTO
+    # =====================================================
+    #
+    # Gravada antes da ordem e apagada quando a posição é
+    # registrada ou a compra comprovadamente não aconteceu. Uma
+    # linha PENDING que sobrevive ao restart é uma compra sem
+    # registro. entry_order_id guarda o clientOrderId.
+
+    def add_pending(
+        self,
+        user_id: int,
+        symbol: str,
+        entry_price: float,
+        quantity: float,
+        client_order_id: str
+    ) -> int:
+
+        session = self._session()
+
+        try:
+
+            row = Trade(
+                user_id=user_id,
+                symbol=symbol,
+                action="BUY",
+                status="PENDING",
+                entry_price=entry_price,
+                current_price=entry_price,
+                quantity=quantity,
+                stop_loss=0.0,
+                take_profit=0.0,
+                trailing_stop=0.0,
+                entry_order_id=client_order_id
+            )
+
+            session.add(row)
+            session.commit()
+
+            return row.id
+
+        except Exception:
+
+            session.rollback()
+
+            raise
+
+        finally:
+
+            session.close()
+
+    def get_pending(
+        self,
+        symbol: str | None = None
+    ) -> list:
+
+        session = self._session()
+
+        try:
+
+            query = session.query(Trade).filter(Trade.status == "PENDING")
+
+            if symbol:
+
+                query = query.filter(Trade.symbol == symbol)
+
+            return query.all()
+
+        finally:
+
+            session.close()
+
+    def delete_pending(
+        self,
+        trade_id: int
+    ):
+
+        session = self._session()
+
+        try:
+
+            session.query(Trade).filter(
+                Trade.id == trade_id,
+                Trade.status == "PENDING"
+            ).delete()
+
+            session.commit()
+
+        except Exception:
+
+            session.rollback()
+
+            raise
+
+        finally:
+
+            session.close()
+
+    # =====================================================
     # POSITION EXISTS
     # =====================================================
 

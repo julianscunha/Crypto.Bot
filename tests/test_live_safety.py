@@ -120,7 +120,10 @@ async def test_unresolved_entry_blocks_symbol():
 async def test_create_trade_failure_blocks_symbol():
     router = ExecutionRouter()
     router.positions = SimpleNamespace(
-        create_trade=lambda **kwargs: (_ for _ in ()).throw(OSError("db"))
+        create_trade=lambda **kwargs: (_ for _ in ()).throw(OSError("db")),
+        get_pending=lambda symbol=None: [],
+        add_pending=lambda **kwargs: 1,
+        delete_pending=lambda trade_id: None
     )
 
     with patch(LIVE, "live"), patch.object(
@@ -389,3 +392,74 @@ def test_paper_balance_follows_pnl_without_counting_it_twice(monkeypatch):
     runner._write_portfolio_snapshot()
 
     assert runtime_balance.get_balance() == pytest.approx(110.0)
+
+
+@pytest.mark.asyncio
+async def test_crash_during_buy_keeps_symbol_blocked_after_restart():
+    with patch(LIVE, "live"), patch.object(
+        btc.BinanceTradingClient, "place_market_order",
+        new=AsyncMock(side_effect=KeyboardInterrupt)
+    ):
+        with pytest.raises(KeyboardInterrupt):
+            await ExecutionRouter().execute(_payload())
+
+    # roteador novo = processo reiniciado
+    with patch(LIVE, "live"):
+        result = await ExecutionRouter().execute(_payload())
+
+    assert result.reason == "SYMBOL_BLOCKED"
+
+
+@pytest.mark.asyncio
+async def test_rejected_buy_leaves_nothing_pending():
+    with patch(LIVE, "live"), patch.object(
+        btc.BinanceTradingClient, "place_market_order",
+        new=AsyncMock(side_effect=btc.BinanceTradingError("x", binance_code=-2010))
+    ):
+        await ExecutionRouter().execute(_payload())
+
+    assert trades_repository.get_pending() == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lookup, kept", [
+    (btc.BinanceTradingError("no order", binance_code=-2013), 0),
+    ({"status": "EXPIRED", "executedQty": "0"}, 0),
+    ({"status": "FILLED", "executedQty": "1", "orderId": 9}, 1),
+    (btc.BinanceTradingError("timeout"), 1),
+])
+async def test_startup_resolves_pending_buys(lookup, kept):
+    from core.services import startup_reconciler
+
+    trades_repository.add_pending(0, "BTCUSDT", 100.0, 1.0, "cb-1")
+    side_effect = lookup if isinstance(lookup, Exception) else None
+
+    with patch.object(
+        btc.BinanceTradingClient, "get_order_by_client_id",
+        new=AsyncMock(return_value=lookup, side_effect=side_effect)
+    ), patch(
+        "core.services.startup_reconciler.send_alert", new=AsyncMock()
+    ) as alert:
+        await startup_reconciler._reconcile_pending(_client())
+
+    assert len(trades_repository.get_pending()) == kept
+    assert alert.await_count == kept
+
+
+def test_second_runner_is_refused(monkeypatch):
+    from apps.trader import runner
+
+    monkeypatch.setattr("core.utils.runner_pid.read_runner_pid", lambda: -123)
+    monkeypatch.setattr(
+        "core.services.process_manager_service._is_process_alive",
+        lambda pid: True
+    )
+
+    with pytest.raises(SystemExit):
+        runner._refuse_second_runner()
+
+    monkeypatch.setattr(
+        "core.services.process_manager_service._is_process_alive",
+        lambda pid: False
+    )
+    runner._refuse_second_runner()

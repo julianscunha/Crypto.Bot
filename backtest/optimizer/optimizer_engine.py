@@ -1207,6 +1207,11 @@ if __name__ == "__main__":
     from data.storage.database import init_db
 
     configure_event_loop()
+
+    from core.services.process_guard import claim_tool
+
+    claim_tool()
+
     init_db()
 
     parser = argparse.ArgumentParser()

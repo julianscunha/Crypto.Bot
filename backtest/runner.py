@@ -456,4 +456,8 @@ if __name__ == "__main__":
 
     configure_event_loop()
 
+    from core.services.process_guard import claim_tool
+
+    claim_tool()
+
     asyncio.run(main())

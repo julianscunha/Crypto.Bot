@@ -54,6 +54,8 @@ async def reconcile_on_startup(client, symbols: list[str] | None = None) -> None
 
     log("SYSTEM", "RECONCILIAÇÃO iniciando…")
 
+    await _reconcile_pending(client)
+
     open_trades = trades_repository.get_open_trades(
         user_id=DEFAULT_USER_ID
     )
@@ -337,6 +339,56 @@ async def _emergency_close(client, trade, open_trades) -> None:
         await send_alert(
             "CRITICAL", message, symbol=symbol, trade_id=trade_id
         )
+
+
+async def _reconcile_pending(client) -> None:
+
+    # compra enviada (ou quase) sem registro: o processo morreu no meio
+    for pending in trades_repository.get_pending():
+
+        try:
+
+            order = await client.get_order_by_client_id(
+                pending.symbol, pending.entry_order_id
+            )
+
+        except Exception as error:
+
+            # -2013: a ordem não existe, a compra nunca aconteceu
+            if getattr(error, "binance_code", None) == -2013:
+
+                trades_repository.delete_pending(pending.id)
+
+                continue
+
+            order = {"status": f"consulta falhou: {error}"}
+
+        never_filled = (
+            order.get("status") in ("EXPIRED", "EXPIRED_IN_MATCH", "CANCELED", "REJECTED")
+            and float(order.get("executedQty", 0)) == 0
+        )
+
+        recorded = order.get("orderId") is not None and any(
+            trade.entry_order_id == str(order["orderId"])
+            for trade in trades_repository.get_open_trades(user_id=pending.user_id)
+        )
+
+        if never_filled or recorded:
+
+            trades_repository.delete_pending(pending.id)
+
+            continue
+
+        message = (
+            f"COMPRA SEM REGISTRO symbol={pending.symbol} "
+            f"status={order.get('status')} qty={order.get('executedQty')} -- "
+            "confira a posição e o stop na Binance; o par fica bloqueado "
+            f"até apagar a linha id={pending.id} (status PENDING) de trades.db"
+        )
+
+        log("SYSTEM", message, "CRITICAL")
+
+        await send_alert("CRITICAL", message, symbol=pending.symbol)
 
 
 async def _reconcile_orphan_orders(client, open_trades, symbols) -> None:

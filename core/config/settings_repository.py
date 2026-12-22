@@ -23,10 +23,12 @@ Design goals:
   since MODE is only read once, at process import time.
 """
 
+import io
 import os
 
 import re
 
+from dotenv import dotenv_values
 from pathlib import Path
 
 from typing import Optional
@@ -201,32 +203,12 @@ def _restrict_env_file_permissions():
 
 def _parse_current_values(lines):
 
-    values = {}
+    # mesma leitura que o bot faz (aspas e comentários na linha)
+    values = dotenv_values(
+        stream=io.StringIO("".join(lines).lstrip("\ufeff"))
+    )
 
-    for line in lines:
-
-        stripped = line.strip().lstrip(
-            "\ufeff"
-        )
-
-        if (
-            not stripped
-            or stripped.startswith("#")
-        ):
-
-            continue
-
-        match = _KEY_VALUE_PATTERN.match(
-            stripped
-        )
-
-        if match:
-
-            values[
-                match.group("key")
-            ] = match.group("value")
-
-    return values
+    return {key: value or "" for key, value in values.items()}
 
 
 # =====================================================
@@ -548,6 +530,25 @@ def update_settings(
             "BINANCE_SECRET_KEY must be 64 characters "
             "(Binance API secrets are 64-char hex strings), "
             "or empty to clear it."
+        )
+
+    # um par mal digitado faria o bot rodar sem receber preço nenhum
+    if symbols is not None and not all(
+        re.fullmatch(r"[A-Z0-9]{5,20}", item.strip())
+        for item in symbols.split(",")
+    ):
+
+        raise SettingsValidationError(
+            f"Invalid symbols '{symbols}'. Use e.g. BTCUSDT,ETHUSDT."
+        )
+
+    if (
+        kline_interval is not None
+        and not re.fullmatch(r"(1|3|5|15|30)m|(1|2|4|6|8|12)h|1d|3d|1w|1M", kline_interval.strip())
+    ):
+
+        raise SettingsValidationError(
+            f"Invalid kline_interval '{kline_interval}'."
         )
 
     lines = _read_raw_lines()
