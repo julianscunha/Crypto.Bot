@@ -1827,3 +1827,8 @@ select.input {
   /* o quadro de saldo não pode empurrar a faixa de segurança para baixo */
   .runner-startup-check--ok { display: none; }
 }
+
+/* Operação: a frase das chaves usa a largura toda do painel */
+.settings__intro:has(+ .credentials-form) {
+  max-width: none;
+}
