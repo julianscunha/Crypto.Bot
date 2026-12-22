@@ -29,8 +29,8 @@ function CustomTooltip({ active, payload }) {
 }
 
 export function PnlChart({ trades }) {
-  if (!trades || trades.length === 0) {
-    return <div className="empty-state">Ainda não há trades fechados para o gráfico.</div>;
+  if (!trades || trades.every((t) => !t.pnl)) {
+    return <div className="empty-state">Ainda não há trades com ganho ou perda para o gráfico.</div>;
   }
 
   const data = trades.map((trade, index) => ({

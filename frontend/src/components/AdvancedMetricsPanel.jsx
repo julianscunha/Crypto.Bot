@@ -1,5 +1,5 @@
 import { StatCard } from "./StatCard";
-import { formatUsd } from "../lib/format";
+import { formatUsd, formatNumber } from "../lib/format";
 
 function toneForRatio(value) {
   if (value == null) return "neutral";
@@ -9,10 +9,10 @@ function toneForRatio(value) {
 }
 
 export function AdvancedMetricsPanel({ metrics }) {
-  if (!metrics || metrics.sample_size === 0) {
+  if (!metrics || metrics.sample_size < 10) {
     return (
       <div className="empty-state">
-        Ainda não há trades fechados suficientes para calcular métricas de risco.
+        As métricas de risco aparecem a partir de 10 trades fechados.
       </div>
     );
   }
@@ -21,13 +21,13 @@ export function AdvancedMetricsPanel({ metrics }) {
     <div className="advanced-metrics-grid">
       <StatCard
         label="Índice Sharpe"
-        value={metrics.sharpe_ratio.toFixed(2)}
+        value={formatNumber(metrics.sharpe_ratio)}
         tone={toneForRatio(metrics.sharpe_ratio)}
         sublabel="Retorno por unidade de volatilidade"
       />
       <StatCard
         label="Índice Sortino"
-        value={metrics.sortino_ratio.toFixed(2)}
+        value={formatNumber(metrics.sortino_ratio)}
         tone={toneForRatio(metrics.sortino_ratio)}
         sublabel="Retorno por unidade de risco de queda"
       />
@@ -39,7 +39,7 @@ export function AdvancedMetricsPanel({ metrics }) {
       />
       <StatCard
         label="Fator de lucro"
-        value={metrics.profit_factor.toFixed(2)}
+        value={formatNumber(metrics.profit_factor)}
         tone={metrics.profit_factor >= 1 ? "positive" : "negative"}
         sublabel="Lucro bruto ÷ perda bruta"
       />

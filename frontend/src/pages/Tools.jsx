@@ -1,3 +1,4 @@
+import { formatNumber } from "../lib/format";
 import { Fragment, useState, useEffect } from "react";
 import { Modal } from "../components/Modal";
 import { usePolling } from "../hooks/usePolling";
@@ -166,6 +167,7 @@ export function Tools() {
       <header className="dashboard__header">
         <div>
           <h1 className="dashboard__title">Ferramentas</h1>
+          <p className="page-lead">Teste a estratégia em dados passados antes de mudar como o bot opera.</p>
         </div>
       </header>
 
@@ -179,11 +181,15 @@ export function Tools() {
         )}
 
         <Panel title="Optimizer">
+          <div className="tool-row">
+          <div>
           <p className="settings__intro">
             Baixa dados reais da Binance, testa 24 combinações de TP/SL/trailing
-            e salva a melhor configuração.
+            e salva a melhor combinação. O resultado aparece no fim desta página.
           </p>
 
+          </div>
+          <div className="tool-row__controls">
           <div className="days-selector" role="group" aria-label="Período">
             <span className="days-selector__label">Período:</span>
             {[30, 60, 90].map(d => (
@@ -196,7 +202,7 @@ export function Tools() {
                 disabled={isRunningJob}
                 title={optimizerEst[d]?.estimate_seconds ? formatElapsed(optimizerEst[d].estimate_seconds) : "Sem histórico"}
               >
-                {d} dias
+                {d} dias{" "}
                 {optimizerEst[d]?.estimate_seconds && (
                   <span className="days-btn__est">~{formatElapsed(optimizerEst[d].estimate_seconds)}</span>
                 )}
@@ -231,6 +237,8 @@ export function Tools() {
               {isRunningJob && job?.type === "optimizer" ? "Rodando…" : <><Icon name="play" size={12} /> Executar Optimizer</>}
             </button>
           </div>
+          </div>
+          </div>
 
           <JobHistoryBlock
             title="Histórico do optimizer"
@@ -243,8 +251,10 @@ export function Tools() {
         </Panel>
 
         <Panel title="Backtest">
+          <div className="tool-row">
+          <div>
           <p className="settings__intro">
-            Roda a estratégia atual sobre os datasets históricos e exibe métricas de desempenho.
+            Roda a estratégia atual sobre os datasets históricos e exibe métricas de desempenho no fim desta página.
           </p>
 
           {estBacktest?.estimate_seconds != null && (
@@ -265,6 +275,8 @@ export function Tools() {
             </p>
           )}
 
+          </div>
+          <div className="tool-row__controls">
           <div className="form-actions">
             <button
               className="button button--primary"
@@ -273,6 +285,8 @@ export function Tools() {
             >
               {isRunningJob && job?.type === "backtest" ? "Rodando…" : <><Icon name="play" size={12} /> Executar Backtest</>}
             </button>
+          </div>
+          </div>
           </div>
 
           <JobHistoryBlock
@@ -544,7 +558,7 @@ function ResultTable({ job }) {
       <div className="result-table">
         <p className="result-table__title">Melhor combinação</p>
         <div className="result-table__grid">
-          {[["Take Profit ×", p.atr_take_profit_multiplier], ["Stop Loss ×", p.atr_stop_multiplier], ["Trailing ×", p.atr_trailing_multiplier], ["Score", best.score?.toFixed(2)], ["Win Rate", `${((m.winrate || 0) * 100).toFixed(1)}%`], ["PnL", m.pnl?.toFixed(2)], ["Profit Factor", m.profit_factor?.toFixed(2)], ["Trades", m.total_trades]].map(([l, v]) => (
+          {[["Take Profit ×", p.atr_take_profit_multiplier], ["Stop Loss ×", p.atr_stop_multiplier], ["Trailing ×", p.atr_trailing_multiplier], ["Score", formatNumber(best.score)], ["Win Rate", `${formatNumber((m.winrate || 0) * 100, 1)}%`], ["PnL", formatNumber(m.pnl)], ["Profit Factor", formatNumber(m.profit_factor)], ["Trades", m.total_trades]].map(([l, v]) => (
             <Fragment key={l}><span className="result-table__label">{l}</span><span className="result-table__value">{v ?? "—"}</span></Fragment>
           ))}
         </div>
@@ -556,7 +570,7 @@ function ResultTable({ job }) {
       <div className="result-table">
         <p className="result-table__title">Resultado do backtest</p>
         <div className="result-table__grid">
-          {[["Total trades", r.total_trades], ["Win Rate", `${((r.winrate || 0) * 100).toFixed(1)}%`], ["PnL", r.pnl?.toFixed(2)], ["Profit Factor", r.profit_factor?.toFixed(2)], ["Max Drawdown", r.max_drawdown?.toFixed(2)], ["Expectancy", r.expectancy?.toFixed(2)], ["Risco/Retorno", r.risk_reward?.toFixed(2)], ["Sharpe", r.sharpe_ratio?.toFixed(2)]].map(([l, v]) => (
+          {[["Total trades", r.total_trades], ["Win Rate", `${formatNumber((r.winrate || 0) * 100, 1)}%`], ["PnL", formatNumber(r.pnl)], ["Profit Factor", formatNumber(r.profit_factor)], ["Max Drawdown", formatNumber(r.max_drawdown)], ["Expectancy", formatNumber(r.expectancy)], ["Risco/Retorno", formatNumber(r.risk_reward)], ["Sharpe", formatNumber(r.sharpe_ratio)]].map(([l, v]) => (
             <Fragment key={l}><span className="result-table__label">{l}</span><span className="result-table__value">{v ?? "—"}</span></Fragment>
           ))}
         </div>
@@ -577,7 +591,7 @@ function estimateDescription(estimate) {
 
   const { profile, hardware, basis } = estimate;
   const source = basis === "history" ? "baseada em histórico" : "heurística";
-  const memory = Number(hardware.memory_gb || 0).toFixed(1);
+  const memory = formatNumber(Number(hardware.memory_gb || 0), 1);
 
   return `${source} · ${profile.symbol_count} pares · ${profile.candles_per_symbol} candles/par${profile.combination_count > 1 ? ` · ${profile.combination_count} combinações` : ""} · ${hardware.cpu_count} CPUs · ${memory} GB RAM`;
 }
@@ -585,9 +599,8 @@ function estimateDescription(estimate) {
 function formatElapsed(seconds) {
   if (!seconds && seconds !== 0) return "—";
   if (seconds < 60) return `${seconds}s`;
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return `${m}m ${s}s`;
+  if (seconds >= 3600) return `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`;
+  return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 }
 
 function formatDate(ts) {

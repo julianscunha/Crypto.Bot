@@ -1371,3 +1371,17 @@ def test_open_trade_response_includes_stop_target_and_date():
 
     assert (response.stop_loss, response.take_profit) == (0.9, 1.1)
     assert response.created_at == trade.created_at
+
+
+def test_klines_rejects_symbol_not_monitored():
+
+    import asyncio
+
+    from fastapi import HTTPException
+
+    from apps.api.main import market_klines
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(market_klines("../account"))
+
+    assert error.value.status_code == 404

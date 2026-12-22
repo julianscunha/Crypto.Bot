@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Dashboard } from "./Dashboard";
+import { safetyState } from "../components/SafetyStrip";
 import { api, ApiError } from "../api/client";
 
 vi.mock("../api/client", async () => {
@@ -12,6 +13,10 @@ vi.mock("../api/client", async () => {
       getDashboard: vi.fn(),
       getRiskStatus: vi.fn(),
       getAdvancedMetrics: vi.fn(),
+      getRunnerStatus: vi.fn(() => Promise.resolve({ running: true })),
+      getHealth: vi.fn(() => Promise.resolve({ mode: "paper", testnet: true })),
+      getSettings: vi.fn(() => Promise.resolve({ symbols: "" })),
+      getKlines: vi.fn(),
     },
   };
 });
@@ -54,7 +59,7 @@ const RISK_STATUS_FIXTURE = {
 };
 
 afterEach(() => {
-  vi.restoreAllMocks();
+  vi.clearAllMocks();
 });
 
 describe("Dashboard", () => {
@@ -79,8 +84,8 @@ describe("Dashboard", () => {
       expect(screen.getByRole("heading", { name: "Monitor" })).toBeInTheDocument(),
     );
 
-    expect(screen.getByText("$1,234.56")).toBeInTheDocument();
-    expect(screen.getByText("Feed de mercado ativo")).toBeInTheDocument();
+    expect(screen.getByText(/1\.234,56/)).toBeInTheDocument();
+    expect(screen.getByText("Feed de mercado").nextSibling).toHaveTextContent("Ativo");
     expect(
       screen.getByText("Nenhuma posição aberta. O robô está observando o mercado."),
     ).toBeInTheDocument();
@@ -118,7 +123,20 @@ describe("Dashboard", () => {
     render(<Dashboard />);
 
     await waitFor(() =>
-      expect(screen.getByText("Feed fora do ar")).toBeInTheDocument(),
+      expect(screen.getByText("Fora do ar")).toBeInTheDocument(),
     );
+  });
+});
+
+describe("safetyState", () => {
+  const ok = { offline: false, halted: false, unprotected: 0, running: true, feed: true };
+
+  it("puts an unprotected position above every other warning", () => {
+    expect(safetyState({ ...ok, running: false, unprotected: 1 })[1]).toBe(
+      "Atenção: posição sem proteção",
+    );
+    expect(safetyState(ok)[1]).toBe("Tudo seguro");
+    expect(safetyState({ ...ok, known: false })[1]).toBe("Verificando…");
+    expect(safetyState({ ...ok, paper: true })[1]).toBe("Simulação em andamento");
   });
 });

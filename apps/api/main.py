@@ -14,6 +14,13 @@ from typing import (
     List
 )
 
+import aiohttp
+
+from core.services.binance_trading_client import (
+    MAINNET_BASE_URL,
+    TESTNET_BASE_URL
+)
+
 from fastapi import (
     Depends,
     FastAPI,
@@ -354,7 +361,9 @@ def build_open_trade_response(
 
         take_profit=trade.take_profit,
 
-        trailing_stop=trade.trailing_stop
+        trailing_stop=trade.trailing_stop,
+
+        protected=bool(getattr(trade, "order_list_id", None))
     )
 
 
@@ -1470,6 +1479,63 @@ async def risk_status():
     return RiskStatusResponse(
         **status
     )
+
+# =====================================================
+# PRICE HISTORY (CHART)
+# =====================================================
+
+@app.get("/market/klines")
+async def market_klines(symbol: str):
+
+    """
+    Fechamentos recentes para o gráfico do painel. Dado público, da
+    mesma exchange (testnet ou mainnet) em que o bot opera.
+    """
+
+    # só pares configurados: o valor vai para a URL da Binance
+    if symbol not in _live_job_settings()[0]:
+
+        raise HTTPException(status_code=404, detail="Par não monitorado.")
+
+    base = (
+        TESTNET_BASE_URL
+        if settings.BINANCE_TESTNET
+        else MAINNET_BASE_URL
+    )
+
+    try:
+
+        async with aiohttp.ClientSession() as session:
+
+            async with session.get(
+                f"{base}/api/v3/klines",
+                params={
+                    "symbol": symbol,
+                    "interval": settings.KLINE_INTERVAL,
+                    "limit": "96"
+                },
+                timeout=aiohttp.ClientTimeout(total=10)
+            ) as response:
+
+                response.raise_for_status()
+
+                rows = await response.json()
+
+    except (aiohttp.ClientError, TimeoutError):
+
+        raise HTTPException(
+            status_code=502,
+            detail="Histórico de preços indisponível."
+        )
+
+    return {
+        "symbol": symbol,
+        "interval": settings.KLINE_INTERVAL,
+        "candles": [
+            {"time": row[0], "close": float(row[4])} for row in rows
+        ]
+    }
+
 
 # =====================================================
 # OPEN TRADES

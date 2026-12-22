@@ -1,7 +1,7 @@
 export function formatUsd(value, { signed = false } = {}) {
   if (value == null || Number.isNaN(value)) return "—";
   const sign = signed && value > 0 ? "+" : "";
-  return `${sign}${value.toLocaleString("en-US", {
+  return `${sign}${value.toLocaleString("pt-BR", {
     style: "currency",
     currency: "USD",
     minimumFractionDigits: 2,
@@ -12,7 +12,7 @@ export function formatUsd(value, { signed = false } = {}) {
 export function formatPrice(value) {
   if (value == null || Number.isNaN(value)) return "—";
   const decimals = value >= 100 ? 2 : value >= 1 ? 4 : 6;
-  return value.toLocaleString("en-US", {
+  return value.toLocaleString("pt-BR", {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
@@ -21,12 +21,12 @@ export function formatPrice(value) {
 export function formatPercent(value, { signed = false, decimals = 2 } = {}) {
   if (value == null || Number.isNaN(value)) return "—";
   const sign = signed && value > 0 ? "+" : "";
-  return `${sign}${value.toFixed(decimals)}%`;
+  return `${sign}${value.toLocaleString("pt-BR", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}%`;
 }
 
 export function formatQuantity(value) {
   if (value == null || Number.isNaN(value)) return "—";
-  return value.toLocaleString("en-US", {
+  return value.toLocaleString("pt-BR", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 6,
   });
@@ -59,4 +59,9 @@ export function formatUptime(seconds) {
   if (h > 0) return `${h}h ${m}m`;
   if (m > 0) return `${m}m ${s}s`;
   return `${s}s`;
+}
+
+export function formatNumber(value, decimals = 2) {
+  if (value == null || Number.isNaN(value)) return "—";
+  return value.toLocaleString("pt-BR", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }

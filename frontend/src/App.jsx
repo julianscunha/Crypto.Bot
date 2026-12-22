@@ -197,7 +197,7 @@ export default function App() {
                 </span>
               </div>
               <div className="runner-startup-check__row">
-                <span className="runner-startup-check__label">Saldo atual</span>
+                <span className="runner-startup-check__label">Saldo na exchange</span>
                 <span className="runner-startup-check__value">
                   {formatUsd(startupCheck.current_balance)}
                 </span>

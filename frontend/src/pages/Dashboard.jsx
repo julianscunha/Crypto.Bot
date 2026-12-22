@@ -1,12 +1,14 @@
+import { useState } from "react";
 import { usePolling } from "../hooks/usePolling";
 import { api, ApiError } from "../api/client";
 import { Panel } from "../components/Panel";
 import { StatCard } from "../components/StatCard";
-import { Badge } from "../components/Badge";
 import { TradesTable } from "../components/TradesTable";
 import { PnlChart } from "../components/PnlChart";
 import { EventLog } from "../components/EventLog";
 import { RiskStatusBanner } from "../components/RiskStatusBanner";
+import { SafetyStrip } from "../components/SafetyStrip";
+import { PriceChart } from "../components/PriceChart";
 import { AdvancedMetricsPanel } from "../components/AdvancedMetricsPanel";
 import {
   formatUsd,
@@ -17,8 +19,12 @@ import {
 
 export function Dashboard() {
   const { data, error, isLoading } = usePolling(api.getDashboard, 3000);
-  const { data: riskStatus } = usePolling(api.getRiskStatus, 5000);
+  const [pickedSymbol, setPickedSymbol] = useState(null);
+  const { data: riskStatus, error: riskError } = usePolling(api.getRiskStatus, 5000);
   const { data: advancedMetrics } = usePolling(api.getAdvancedMetrics, 5000);
+  const { data: runner, error: runnerError } = usePolling(api.getRunnerStatus, 5000);
+  const { data: health, error: healthError } = usePolling(api.getHealth, 10000);
+  const { data: settings } = usePolling(api.getSettings, 60000);
 
   if (isLoading && !data) {
     return <div className="loading-state">Conectando ao motor…</div>;
@@ -44,6 +50,10 @@ export function Dashboard() {
   const { runtime, metrics, portfolio, open_trades, recent_closed_trades } =
     data;
 
+  const symbols = settings?.symbols?.split(",").map((p) => p.trim()).filter(Boolean) ?? [];
+  const chartSymbol = pickedSymbol ?? open_trades[0]?.symbol ?? symbols[0];
+  const chartTrade = open_trades.find((t) => t.symbol === chartSymbol);
+
   return (
     <div className="dashboard">
       <header className="dashboard__header">
@@ -51,14 +61,23 @@ export function Dashboard() {
           <h1 className="dashboard__title">Monitor</h1>
         </div>
         <div className="dashboard__header-meta">
-          <Badge tone={runtime.websocket_connected ? "positive" : "negative"}>
-            {runtime.websocket_connected ? "Feed de mercado ativo" : "Feed fora do ar"}
-          </Badge>
           <span className="mono dashboard__uptime">
             ativo há {formatUptime(runtime.uptime_seconds)}
           </span>
         </div>
       </header>
+
+      <SafetyStrip
+        offline={Boolean(error)}
+        stale={Boolean(riskError || runnerError || healthError)}
+        runtime={runtime}
+        riskStatus={riskStatus}
+        portfolio={portfolio}
+        openTrades={open_trades}
+        running={runner?.running}
+        mode={health?.mode}
+        testnet={health?.testnet}
+      />
 
       {error && (
         <div className="risk-banner risk-banner--halted" role="alert">
@@ -69,13 +88,13 @@ export function Dashboard() {
         </div>
       )}
 
-      <RiskStatusBanner riskStatus={riskStatus} />
+      {riskStatus?.trading_halted && <RiskStatusBanner riskStatus={riskStatus} />}
 
       <section className="stat-grid">
         <StatCard
           label="Patrimônio"
           value={formatUsd(portfolio.equity)}
-          sublabel={`Saldo ${formatUsd(portfolio.balance)}`}
+          sublabel={`Saldo registrado pelo bot ${formatUsd(portfolio.balance)}`}
         />
         <StatCard
           label="PnL total"
@@ -86,10 +105,10 @@ export function Dashboard() {
           })}`}
         />
         <StatCard
-          label="Drawdown"
-          value={formatPercent(portfolio.drawdown)}
-          tone={portfolio.drawdown > 0 ? "warning" : "neutral"}
-          sublabel={`Exposição ${formatUsd(portfolio.exposure)}`}
+          label="PnL hoje"
+          value={formatUsd(riskStatus?.daily_pnl, { signed: true })}
+          tone={toneForValue(riskStatus?.daily_pnl)}
+          sublabel="Resultado realizado no dia"
         />
         <StatCard
           label="Taxa de acerto"
@@ -99,22 +118,35 @@ export function Dashboard() {
         <StatCard
           label="Posições abertas"
           value={portfolio.open_positions}
-          sublabel={`${active(runtime.active_symbols)}`}
+          sublabel={`Monitorando ${active(runtime.active_symbols)}`}
         />
         <StatCard
           label="Expectativa"
           value={formatUsd(metrics.expectancy, { signed: true })}
           tone={toneForValue(metrics.expectancy)}
-          sublabel={`${metrics.total_trades} trades no total`}
+          sublabel={`${metrics.total_trades} ${metrics.total_trades === 1 ? "trade" : "trades"} no total`}
         />
       </section>
 
       <section className="dashboard__grid">
+        <Panel title="Posições abertas" className="dashboard__span-3">
+          <TradesTable trades={open_trades} variant="open" live={health?.mode === "live"} />
+        </Panel>
+
         <Panel
-          title="Trades abertos"
+          title={chartSymbol ? `Preço · ${chartSymbol}` : "Preço"}
           className="dashboard__span-2"
+          action={symbols.length > 1 && (
+            <select className="input input--compact" aria-label="Par do gráfico" value={chartSymbol} onChange={(e) => setPickedSymbol(e.target.value)}>
+              {symbols.map((p) => <option key={p}>{p}</option>)}
+            </select>
+          )}
         >
-          <TradesTable trades={open_trades} variant="open" />
+          {chartSymbol ? (
+            <PriceChart symbol={chartSymbol} trade={chartTrade} />
+          ) : (
+            <div className="empty-state">Escolha um par em Configurações para ver o preço.</div>
+          )}
         </Panel>
 
         <Panel title="Atividade de sinais">
@@ -144,6 +176,6 @@ export function Dashboard() {
 }
 
 function active(symbols) {
-  if (!symbols || symbols.length === 0) return "Nenhum par ativo";
+  if (!symbols || symbols.length === 0) return "nenhum par";
   return symbols.join(" · ");
 }

@@ -65,6 +65,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getRunnerStatus: () => request("/runner/status"),
+  getKlines: (symbol) => request(`/market/klines?symbol=${encodeURIComponent(symbol)}`),
   getRunnerStartCheck: () => request("/runner/start-check"),
   stopRunner: () => request("/runner/stop", { method: "POST" }),
   startRunner: () => request("/runner/start", { method: "POST" }),

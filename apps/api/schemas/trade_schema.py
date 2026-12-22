@@ -30,6 +30,9 @@ class TradeResponse(BaseModel):
 
     exit_reason: Optional[str] = None
 
+    # OCO registrada na exchange (só faz sentido em modo live)
+    protected: Optional[bool] = None
+
     created_at: Optional[datetime] = None
 
     closed_at: Optional[datetime] = None

@@ -31,6 +31,7 @@ export function Operation() {
       <header className="dashboard__header">
         <div>
           <h1 className="dashboard__title">Operação</h1>
+          <p className="page-lead">Onde as ordens são enviadas e com quais chaves. Comece no modo Paper.</p>
         </div>
       </header>
 
@@ -340,6 +341,7 @@ function CredentialsPanel({ settings, onSaved }) {
 
           <div className="balance-row">
             {/* Esquerda — saldo manual */}
+            {!isLive && (
             <div className="balance-row__col">
               <div className="field__label-row">
                 <label className="field__label" htmlFor="account-balance">Saldo da conta (USDT)</label>
@@ -367,6 +369,7 @@ function CredentialsPanel({ settings, onSaved }) {
                 </span>
               )}
             </div>
+            )}
 
             {/* Direita — saldo real Binance */}
             <div className="balance-row__col balance-row__col--auto">

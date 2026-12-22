@@ -71,9 +71,9 @@ const GROUPS = [
     fields: [
       { key: "atr_period", label: "Período do ATR (candles)", type: "int", min: 1, max: 200, hint: "Número de candles usado para calcular o Average True Range (ATR). 14 é o padrão." },
       { key: "atr_stop_multiplier", label: "Multiplicador do stop loss", type: "float", min: 0.1, max: 10, hint: "Distância do stop = ATR × este valor. Ex: ATR=100, mult=2.0 → SL 200 pontos abaixo da entrada." },
-      { key: "atr_take_profit_multiplier", label: "Multiplicador do take profit", type: "float", min: 0.1, max: 20, hint: "Distância do take profit = ATR × este valor. Deve ser maior que stop_mult × risco/retorno_mín para evitar bloqueio LOW_RR. Ex: SL=2.0, RR=1.2 → TP deve ser > 2.4." },
+      { key: "atr_take_profit_multiplier", label: "Multiplicador do take profit", type: "float", min: 0.1, max: 20, hint: "Distância do take profit = ATR × este valor. Deve ser maior que stop_mult × risco/retorno_mín senão o sinal é recusado por risco/retorno baixo. Ex: SL=2.0, RR=1.2 → TP deve ser > 2.4." },
       { key: "atr_trailing_multiplier", label: "Multiplicador do trailing stop", type: "float", min: 0.1, max: 10, hint: "Distância do trailing stop = ATR × este valor. O stop sobe com o preço, travando lucros." },
-      { key: "minimum_atr_percent", label: "ATR mínimo (%)", type: "float", min: 0, max: 10, hint: "ATR mínimo como percentual do preço. Sinais bloqueados quando a volatilidade está abaixo disso (ATR_NOT_READY). Use 0 para desativar." },
+      { key: "minimum_atr_percent", label: "ATR mínimo (%)", type: "float", min: 0, max: 10, hint: "ATR mínimo como percentual do preço. Sinais bloqueados quando a volatilidade está abaixo disso. Use 0 para desativar." },
     ],
   },
   {
@@ -134,9 +134,9 @@ const GROUPS = [
     restartRequired: true,
     fields: [
       { key: "enable_fee_simulation", label: "Simular taxas de negociação", type: "bool", hint: "Desconta taxas simuladas da Binance no PnL do paper trading para resultados realistas." },
-      { key: "maker_fee_percent", label: "Taxa maker (%)", type: "float", min: 0, max: 1, hint: "Taxa para ordens limitadas (maker). Padrão Binance é 0.1% = 0.001." },
+      { key: "maker_fee_percent", label: "Taxa maker (fração)", type: "float", min: 0, max: 1, hint: "Taxa para ordens limitadas (maker). 0,001 significa 0,1%, o padrão da Binance." },
       { key: "enable_slippage_simulation", label: "Simular slippage", type: "bool", hint: "Aplica uma pequena variação de preço simulada nas entradas/saídas para refletir o impacto real no mercado." },
-      { key: "taker_fee_percent", label: "Taxa taker (%)", type: "float", min: 0, max: 1, hint: "Taxa para ordens a mercado (taker). Padrão Binance é 0.1% = 0.001." },
+      { key: "taker_fee_percent", label: "Taxa taker (fração)", type: "float", min: 0, max: 1, hint: "Taxa para ordens a mercado (taker). 0,001 significa 0,1%, o padrão da Binance." },
     ],
   },
 ];
@@ -157,6 +157,7 @@ export function Settings() {
       <header className="dashboard__header">
         <div>
           <h1 className="dashboard__title">Configurações</h1>
+          <p className="page-lead">O que o bot negocia e quais limites ele respeita. Mudanças só valem depois de salvar.</p>
         </div>
       </header>
 
@@ -170,7 +171,7 @@ export function Settings() {
       )}
 
       {settings && (
-        <div className="settings__grid">
+        <div className="settings-layout">
           <ParamsForm settings={settings} onSaved={handleSaved} />
         </div>
       )}
@@ -453,17 +454,6 @@ function fieldError(field, raw) {
 }
 
 function ParamField({ field, value, error, onChange, disabled }) {
-  const timerRef = useRef(null);
-  const [showHint, setShowHint] = useState(false);
-
-  function handleLabelEnter() {
-    timerRef.current = setTimeout(() => setShowHint(true), 400);
-  }
-  function handleLabelLeave() {
-    clearTimeout(timerRef.current);
-    setShowHint(false);
-  }
-
   const controlId = `field-${field.key}`;
   const hintId = `${controlId}-hint`;
   const errorId = `${controlId}-error`;
@@ -471,23 +461,12 @@ function ParamField({ field, value, error, onChange, disabled }) {
 
   return (
     <div className="param-field">
-      <div className="param-field__label-row" onMouseEnter={handleLabelEnter} onMouseLeave={handleLabelLeave}>
+      <div className="param-field__text">
         <label className="param-field__label" htmlFor={controlId}>{field.label}</label>
-        <button
-          type="button"
-          className="param-field__hint-icon"
-          aria-label="Ajuda sobre este campo"
-          aria-describedby={hintId}
-          onClick={() => setShowHint(true)}
-          onFocus={() => setShowHint(true)}
-          onBlur={() => setShowHint(false)}
-          onKeyDown={e => e.key === "Escape" && setShowHint(false)}
-        >
-          ?
-        </button>
-        <div id={hintId} className="param-hint" role="tooltip" hidden={!showHint}>{field.hint}</div>
+        <p id={hintId} className="param-field__help">{field.hint}</p>
       </div>
 
+      <div className="param-field__control">
       {field.type === "bool" ? (
         <label className="toggle">
           <input
@@ -520,6 +499,7 @@ function ParamField({ field, value, error, onChange, disabled }) {
         />
       )}
       {error && <span id={errorId} className="field__hint field__hint--error" role="alert">{error}</span>}
+      </div>
     </div>
   );
 }

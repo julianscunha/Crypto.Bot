@@ -8,7 +8,7 @@ import {
   toneForValue,
 } from "../lib/format";
 
-export function TradesTable({ trades, variant }) {
+export function TradesTable({ trades, variant, live = false }) {
   if (!trades || trades.length === 0) {
     return (
       <div className="empty-state">
@@ -31,6 +31,7 @@ export function TradesTable({ trades, variant }) {
             <th>Qtd</th>
             <th>PnL</th>
             {variant === "open" && <th>Stop / Alvo</th>}
+            {variant === "open" && <th>Proteção</th>}
             {variant === "closed" && <th>Motivo</th>}
             <th>{variant === "open" ? "Aberto" : "Fechado"}</th>
           </tr>
@@ -68,6 +69,17 @@ export function TradesTable({ trades, variant }) {
                     <span className="tone-positive">
                       {formatPrice(trade.take_profit)}
                     </span>
+                  </td>
+                )}
+                {variant === "open" && (
+                  <td>
+                    {!live ? (
+                      <Badge tone="neutral">Pelo bot</Badge>
+                    ) : trade.protected ? (
+                      <Badge tone="positive">OCO</Badge>
+                    ) : (
+                      <Badge tone="negative">Sem proteção</Badge>
+                    )}
                   </td>
                 )}
                 {variant === "closed" && (

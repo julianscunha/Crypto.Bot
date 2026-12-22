@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-22T00:00:00.000Z",
+  "title": "Design System: Crypto.Bot",
+  "extensions": {
+    "colorMeta": {
+      "accent": { "role": "primary", "displayName": "Azul de ação", "canonical": "#4c6fe0", "light": "#3655c4", "tonalRamp": ["#15161a", "#27345c", "#3a519e", "#4c6fe0", "#7690e6", "#a0b2ec", "#c9d3f1", "#f3f4f7"] },
+      "signal-positive": { "role": "state", "displayName": "Verde de estado", "canonical": "#4cc38a", "light": "#0f7a4d", "tonalRamp": ["#15161a", "#27503f", "#3a8965", "#4cc38a", "#76cfa5", "#a0dcc0", "#c9e8dc", "#f3f4f7"] },
+      "signal-negative": { "role": "state", "displayName": "Vermelho de estado", "canonical": "#f2767a", "light": "#c4313a", "tonalRamp": ["#15161a", "#5f363a", "#a8565a", "#f2767a", "#f29699", "#f2b5b8", "#f3d4d8", "#f3f4f7"] },
+      "signal-warning": { "role": "state", "displayName": "Âmbar de estado", "canonical": "#e2a84a", "light": "#8a5a00", "tonalRamp": ["#15161a", "#59472a", "#9e773a", "#e2a84a", "#e6bb75", "#eacea0", "#efe1cc", "#f3f4f7"] },
+      "text-secondary": { "role": "neutral", "displayName": "Texto secundário", "canonical": "#a9adb6", "light": "#4c4f57", "tonalRamp": ["#15161a", "#46484e", "#787b82", "#a9adb6", "#bcbfc6", "#ced0d6", "#e0e2e7", "#f3f4f7"] }
+    },
+    "typographyMeta": {
+      "body": { "displayName": "Body", "purpose": "Texto corrido, explicações de campo e mensagens em 13px." },
+      "label": { "displayName": "Label", "purpose": "Cabeçalhos de tabela, rótulos de métrica e metadados em 12px tertiary." },
+      "title": { "displayName": "Title", "purpose": "Título de painel e rótulo de seção de configuração." },
+      "metric": { "displayName": "Metric", "purpose": "Valores de métrica e título de página; números tabulares." },
+      "headline": { "displayName": "Headline", "purpose": "Título da faixa de segurança; único texto grande da tela." }
+    },
+    "shadows": [
+      { "name": "tooltip", "value": "0 6px 20px rgb(0 0 0 / 0.18)", "purpose": "Tooltip de ajuda (.param-hint); único elemento com sombra." },
+      { "name": "modal-scrim", "value": "rgba(0,0,0,0.6)", "purpose": "Scrim do modal (.modal::backdrop)." }
+    ],
+    "motion": [
+      { "name": "transition-fast", "value": "120ms ease", "purpose": "Hover de navegação e de campos." },
+      { "name": "transition-control", "value": "150ms ease", "purpose": "Botões de Iniciar/Parar e seletores de dias e pares." },
+      { "name": "transition-slide", "value": "200ms ease", "purpose": "Barra de salvar sticky (translateY)." },
+      { "name": "progress-width", "value": "400ms ease", "purpose": "Largura da barra de progresso real." },
+      { "name": "progress-slide", "value": "1.4s ease-in-out infinite", "purpose": "Barra indeterminada de execução de job." }
+    ],
+    "breakpoints": [
+      { "name": "collapse-shell", "value": "860px" },
+      { "name": "settings-grid", "value": "900px" },
+      { "name": "dashboard-grid", "value": "1100px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ação principal da vista, uma por tela (Iniciar bot, Executar).",
+      "html": "<button class=\"ds-btn-primary\">Executar Backtest</button>",
+      "css": ".ds-btn-primary { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 9px 18px; font: 600 13px/1 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); cursor: pointer; transition: background 150ms ease; } .ds-btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); } .ds-btn-primary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ds-btn-primary:active { background: var(--accent-hover); } .ds-btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Ação de apoio ao lado da primária, e o padrão de botão do sistema.",
+      "html": "<button class=\"ds-btn-secondary\">Salvar</button>",
+      "css": ".ds-btn-secondary { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 9px 18px; font: 600 13px/1 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; border-radius: 6px; border: 1px solid var(--hairline-strong); background: var(--panel-raised, var(--bg-panel-raised)); color: var(--text-primary); cursor: pointer; transition: opacity 120ms ease; } .ds-btn-secondary:hover { opacity: 0.85; } .ds-btn-secondary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ds-btn-secondary:active { opacity: 0.7; } .ds-btn-secondary:disabled { opacity: 0.4; cursor: not-allowed; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Ação destrutiva ou de confirmação de risco, com borda e fundo de estado negativo.",
+      "html": "<button class=\"ds-btn-danger\">Parar bot</button>",
+      "css": ".ds-btn-danger { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 9px 18px; font: 600 13px/1 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; border-radius: 6px; border: 1px solid var(--signal-negative); background: var(--signal-negative); color: var(--on-negative); cursor: pointer; } .ds-btn-danger:hover { opacity: 0.9; } .ds-btn-danger:focus-visible { outline: 2px solid var(--signal-negative); outline-offset: 2px; } .ds-btn-danger:active { opacity: 0.8; } .ds-btn-danger:disabled { opacity: 0.4; cursor: not-allowed; }"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Campo de texto ou número em configurações; erro troca a borda para vermelho de estado.",
+      "html": "<input class=\"ds-input\" placeholder=\"BTCUSDT\" />",
+      "css": ".ds-input { width: 100%; background: var(--bg-input); border: 1px solid var(--hairline); color: var(--text-primary); padding: 9px 12px; font: 400 13px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; border-radius: 6px; } .ds-input::placeholder { color: var(--text-tertiary); } .ds-input:hover { border-color: var(--hairline-strong); } .ds-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ds-input:active { border-color: var(--hairline-strong); } .ds-input:disabled { opacity: 0.4; cursor: not-allowed; }"
+    },
+    {
+      "name": "Badge (positive)",
+      "kind": "chip",
+      "refersTo": "panel",
+      "description": "Etiqueta de estado de 11px; a cor só aparece quando há estado.",
+      "html": "<span class=\"ds-badge-positive\">Ativo</span>",
+      "css": ".ds-badge-positive { display: inline-flex; align-items: center; font: 500 11px/1 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; padding: 3px 8px; border-radius: 6px; background: color-mix(in srgb, var(--signal-positive) 12%, transparent); color: var(--signal-positive); } .ds-badge-positive:hover { background: color-mix(in srgb, var(--signal-positive) 18%, transparent); } .ds-badge-positive:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ds-badge-positive:active { background: color-mix(in srgb, var(--signal-positive) 22%, transparent); } .ds-badge-positive:disabled { opacity: 0.4; }"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Superfície de conteúdo: fundo painel, borda hairline e cabeçalho separado por divisória.",
+      "html": "<section class=\"ds-panel\"><header class=\"ds-panel-head\"><h2>Posições abertas</h2></header><div class=\"ds-panel-body\">Nenhuma posição aberta.</div></section>",
+      "css": ".ds-panel { background: var(--bg-panel); border: 1px solid var(--hairline); border-radius: 6px; min-width: 0; font: 400 13px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: var(--text-primary); } .ds-panel-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--hairline); } .ds-panel-head h2 { margin: 0; font: 600 13px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; } .ds-panel-body { padding: 12px 16px 16px; color: var(--text-tertiary); } .ds-panel:hover { border-color: var(--hairline-strong); } .ds-panel:focus-within { border-color: var(--hairline-strong); } .ds-panel:active { border-color: var(--hairline-strong); }"
+    },
+    {
+      "name": "Safety Strip (warning)",
+      "kind": "custom",
+      "refersTo": "panel",
+      "description": "Faixa de segurança no topo do monitor; no estado de alerta troca o fundo pelo tom de estado.",
+      "html": "<section class=\"ds-safety ds-safety-warning\" role=\"status\"><div><p class=\"ds-safety-title\">Bot parado</p><p class=\"ds-safety-detail\">Nenhum sinal está sendo analisado.</p></div></section>",
+      "css": ".ds-safety { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: center; padding: 16px; background: var(--bg-panel); border: 1px solid var(--hairline); border-radius: 6px; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; } .ds-safety-title { margin: 0; font-size: 22px; font-weight: 650; color: var(--text-primary); } .ds-safety-detail { margin: 2px 0 0; font-size: 13px; color: var(--text-secondary); } .ds-safety-warning { background: var(--signal-warning-dim); border-color: var(--signal-warning); } .ds-safety-warning .ds-safety-title { color: var(--signal-warning); } .ds-safety:hover { border-color: var(--hairline-strong); } .ds-safety:focus-within { border-color: var(--hairline-strong); } .ds-safety:active { border-color: var(--hairline-strong); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "O Console Silencioso",
+    "overview": "O painel é uma ferramenta de operação, não um site de marketing. Quem o abre quer saber, sem esforço, se o dinheiro está protegido, e só depois o que o bot faz e quanto ganhou ou perdeu. A tela inteira é cinza neutro com hairlines finas; a cor entra apenas para dizer alguma coisa: um azul para a ação principal e três tons de estado para positivo, alerta e negativo. Números aparecem em tamanho moderado e com alinhamento tabular, sempre acompanhados do rótulo e, quando necessário, de uma linha explicando o que significam.\n\nA tela não abre com uma fileira de cartões de métrica. A primeira coisa é a faixa de segurança, que diz \"Tudo seguro\" ou o problema mais urgente, seguida pelas seis leituras de estado em linha. Métricas e posições abertas vêm depois, e o gráfico é pequeno e ao lado dos sinais, porque a pergunta de quem acompanha por horas é o estado, não a curva.\n\nOs temas claro e escuro têm a mesma hierarquia. Nada de sombra decorativa, gradiente ou ilustração: profundidade vem de uma diferença tonal entre fundo, painel e painel elevado, separada por bordas de 1px.",
+    "keyCharacteristics": [
+      "Cinza neutro em três níveis de superfície, com hairlines de 1px como estrutura principal.",
+      "Um único azul de ação; cores de estado só quando há estado.",
+      "Fonte do sistema em todos os papéis, com números tabulares.",
+      "Raio único de 6px; formas quase retangulares e densas.",
+      "Sem sombra estrutural: a única sombra é a do tooltip de ajuda.",
+      "Texto da interface em português do Brasil, com cada estado explicado na própria tela."
+    ],
+    "rules": [
+      {
+        "name": "The One Action Blue Rule",
+        "body": "O azul aparece uma vez por vista como ação principal. Se duas ações competem, a segunda vira secundária (fundo `panel-raised`), não outro azul.",
+        "section": "colors"
+      },
+      {
+        "name": "The Color Means State Rule",
+        "body": "Verde, vermelho e âmbar só aparecem quando comunicam um estado do bot, de uma posição ou de um limite. Rótulos, bordas e títulos de seção ficam em cinza.",
+        "section": "colors"
+      },
+      {
+        "name": "The Hairline Not Shadow Rule",
+        "body": "Se um elemento precisa se separar do fundo, use uma borda de 1px `hairline` ou um degrau tonal, não sombra. Sombra só cabe em elemento flutuante sobre conteúdo.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do colocar a faixa de segurança antes de qualquer número e usar o título \"Tudo seguro\" ou o problema mais urgente como frase principal.",
+      "Do manter um único botão de ação azul por vista; ações secundárias usam fundo `panel-raised` e borda `hairline-strong`.",
+      "Do usar `signal-positive`, `signal-negative` e `signal-warning` somente quando a cor carrega um estado do bot, posição ou limite.",
+      "Do mostrar o contexto de cada número (limite, de quanto para quanto, modo) e explicar estados vazios com o que vai aparecer ali.",
+      "Do deixar limites saudáveis sem caixa, com ponto de 8px, e reservar a caixa com fundo `*-dim` para limite atingido.",
+      "Do usar raio de 6px e bordas de 1px `hairline` para separar elementos.",
+      "Do manter o foco de teclado visível com contorno de 2px `accent` e offset de 2px."
+    ],
+    "donts": [
+      "Don't adicionar tom novo fora de `accent`, dos três sinais e da escala de cinzas.",
+      "Don't colocar sombra em painéis, cartões ou botões; sombra fica reservada a tooltip e modal.",
+      "Don't usar emoji ou glifo de fonte como ícone; use o conjunto SVG do componente `Icon`.",
+      "Don't abrir a tela com uma fileira de cartões de métrica antes da faixa de segurança.",
+      "Don't usar verde ou vermelho para decorar título ou rótulo de seção.",
+      "Don't criar uma fonte de display separada; o caráter da interface vem da densidade e do tabular, não de uma família nova.",
+      "Don't mostrar número sem rótulo nem explicação, ou deixar área vazia sem dizer o que vai aparecer ali."
+    ]
+  }
+}
