@@ -11,7 +11,7 @@
 # the API will actually be reachable from the browser. See
 # docker-compose.yml and docs/DEPLOYMENT.md.
 
-FROM node:20-alpine AS frontend-build
+FROM node:24-alpine AS frontend-build
 
 WORKDIR /app/frontend
 

@@ -1334,3 +1334,20 @@ class TestRunnerStartBalanceValidation:
         body = response.json()
         assert body["allowed"] is True
         assert body["required_balance_single_trade"] == 42.0
+
+
+class TestLiveBalanceEndpoint:
+
+    def test_error_does_not_leak_exception_text(self, client):
+
+        with patch(
+            "apps.api.main.settings_repository.get_settings",
+            return_value={"mode": "live"}
+        ), patch(
+            "core.services.binance_trading_client.BinanceTradingClient.get_account_info",
+            side_effect=RuntimeError("segredo-interno")
+        ):
+            response = client.get("/account/live-balance")
+
+        assert response.json()["source"] == "binance"
+        assert "segredo-interno" not in response.text

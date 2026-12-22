@@ -1316,10 +1316,12 @@ async def account_live_balance():
 
     except Exception as e:
 
+        log("SYSTEM", f"Falha ao buscar saldo: {e}", "ERROR")
+
         return {
             "balance": None,
             "source": "binance",
-            "error": f"Não foi possível buscar saldo: {e}"
+            "error": "Não foi possível buscar saldo (detalhes no log)."
         }
 
 
