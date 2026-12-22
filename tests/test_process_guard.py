@@ -28,7 +28,7 @@ def test_runner_refuses_to_start_without_balance(monkeypatch):
     from apps.trader import runner
 
     async def report():
-        return {"allowed": False, "reason": "sem saldo"}
+        return {"allowed": False, "reason": "sem saldo", "shortfall": 1.0}
 
     monkeypatch.setattr(
         "core.services.startup_balance_service.build_startup_balance_report",
@@ -37,3 +37,17 @@ def test_runner_refuses_to_start_without_balance(monkeypatch):
 
     with pytest.raises(SystemExit, match="sem saldo"):
         runner._require_balance()
+
+
+def test_runner_starts_when_only_the_price_lookup_failed(monkeypatch):
+    from apps.trader import runner
+
+    async def report():
+        return {"allowed": False, "reason": "rede", "shortfall": 0.0}
+
+    monkeypatch.setattr(
+        "core.services.startup_balance_service.build_startup_balance_report",
+        report
+    )
+
+    runner._require_balance()

@@ -792,7 +792,9 @@ def _require_balance():
 
     report = asyncio.run(build_startup_balance_report())
 
-    if not report["allowed"]:
+    # só falta de saldo confirmada: uma consulta que falhou não pode
+    # impedir o bot de subir (em live, _sync_live_account já aborta)
+    if not report["allowed"] and report["shortfall"] > 0:
 
         raise SystemExit(
             report["reason"] or "Saldo insuficiente para iniciar o bot."

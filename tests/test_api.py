@@ -15,6 +15,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi.testclient import TestClient
 
 from apps.api.main import app, DEFAULT_USER_ID
+from core.services import job_history
 import apps.api.main as api_main
 
 from data.storage.repositories.trades_repository import (
@@ -1035,7 +1036,7 @@ class TestJobHistoryAndEstimate:
             encoding="utf-8",
         )
 
-        monkeypatch.setattr(api_main, "_HISTORY_FILE", history_file)
+        monkeypatch.setattr(job_history, "HISTORY_FILE", history_file)
 
         response = client.get("/jobs/history?jtype=optimizer&page=1")
 
@@ -1050,34 +1051,34 @@ class TestJobHistoryAndEstimate:
 
         history_file = tmp_path / "jobs_history.json"
 
-        monkeypatch.setattr(api_main, "_HISTORY_FILE", history_file)
+        monkeypatch.setattr(job_history, "HISTORY_FILE", history_file)
 
         # 5 optimizer runs (MAX_HISTORY) followed by 1 backtest run --
         # a global truncation would have wiped the backtest entries'
         # older siblings and, if the cap were reached first, could
         # push a still-recent entry of a *different* type out of the
         # file. Here it must only cap each type independently.
-        for i in range(api_main.MAX_HISTORY):
-            api_main._save_history({
+        for i in range(job_history.MAX_HISTORY):
+            job_history.save_history({
                 "type": "optimizer",
                 "status": "done",
                 "started_at": i,
                 "elapsed_seconds": 1,
             })
 
-        api_main._save_history({
+        job_history.save_history({
             "type": "backtest",
             "status": "done",
             "started_at": 999,
             "elapsed_seconds": 1,
         })
 
-        history = api_main._load_history()
+        history = job_history.load_history()
 
         optimizer_entries = [h for h in history if h["type"] == "optimizer"]
         backtest_entries = [h for h in history if h["type"] == "backtest"]
 
-        assert len(optimizer_entries) == api_main.MAX_HISTORY
+        assert len(optimizer_entries) == job_history.MAX_HISTORY
         assert len(backtest_entries) == 1
 
     def test_estimate_returns_resource_snapshot(self, client):
@@ -1110,7 +1111,7 @@ class TestBestConfigStaleness:
             encoding="utf-8",
         )
 
-        monkeypatch.setattr(api_main, "_HISTORY_FILE", history_file)
+        monkeypatch.setattr(job_history, "HISTORY_FILE", history_file)
 
         # best_config.json's mtime (100) predates the optimizer run's
         # finished_at (200) -- the run didn't actually update it (no
@@ -1137,7 +1138,7 @@ class TestBestConfigStaleness:
             encoding="utf-8",
         )
 
-        monkeypatch.setattr(api_main, "_HISTORY_FILE", history_file)
+        monkeypatch.setattr(job_history, "HISTORY_FILE", history_file)
 
         warning = api_main._best_config_staleness_warning(300)
 
@@ -1148,7 +1149,7 @@ class TestBestConfigStaleness:
         history_file = tmp_path / "jobs_history.json"
         history_file.write_text("[]", encoding="utf-8")
 
-        monkeypatch.setattr(api_main, "_HISTORY_FILE", history_file)
+        monkeypatch.setattr(job_history, "HISTORY_FILE", history_file)
 
         warning = api_main._best_config_staleness_warning(100)
 
@@ -1182,7 +1183,7 @@ class TestBestConfigStaleness:
         )
 
         monkeypatch.setattr(api_main, "_BEST_CONFIG_FILE", config_file)
-        monkeypatch.setattr(api_main, "_HISTORY_FILE", history_file)
+        monkeypatch.setattr(job_history, "HISTORY_FILE", history_file)
 
         response = client.get("/jobs/preview-apply")
 

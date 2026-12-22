@@ -352,21 +352,69 @@ def _offer_best_config(since: float):
     print("  Aplicada.")
 
 
-def start_optimizer():
+def _run_tool(job_type: str, extra_args: list):
 
-    os.environ["CRYPTO_BOT_LOG_PROCESS"] = "optimizer"
+    # mesmo registro que o painel web faz, para o histórico ser um só
+    from core.config import settings_repository
+    from core.services import job_history
+    from core.services.job_estimation_service import (
+        build_job_profile,
+        get_system_profile,
+        parse_days_from_extra_args
+    )
+
+    os.environ["CRYPTO_BOT_LOG_PROCESS"] = job_type
+
+    module, report_name = {
+        "optimizer": ("backtest.optimizer.optimizer_engine", "optimizer_report.json"),
+        "backtest": ("backtest.runner", "report.json")
+    }[job_type]
+
+    report = ROOT / "backtest" / "reports" / report_name
+
+    current = settings_repository.get_settings()
+    workload = build_job_profile(
+        job_type=job_type,
+        days=parse_days_from_extra_args(extra_args) if job_type == "optimizer" else 90,
+        symbols=current["symbols"].split(","),
+        interval=current["kline_interval"],
+        minimum_rr=current["minimum_risk_reward_ratio"]
+    )
 
     started_at = time.time()
 
-    run_process(
-        [
-            sys.executable,
-            "-m",
-            "backtest.optimizer.optimizer_engine",
-            "--days",
-            _ask_history_days()
-        ]
-    )
+    run_process([sys.executable, "-m", module] + extra_args)
+
+    finished_at = time.time()
+
+    # relatório antigo ou ausente = esta execução não produziu resultado
+    result = None
+
+    if report.exists() and report.stat().st_mtime >= started_at:
+
+        result = json.loads(report.read_text(encoding="utf-8"))
+
+    job_history.save_history({
+        "type": job_type,
+        "status": "done" if result else "error",
+        "started_at": started_at,
+        "finished_at": finished_at,
+        "elapsed_seconds": round(finished_at - started_at),
+        "extra_args": extra_args,
+        "workload": workload,
+        "hardware": get_system_profile(),
+        **(
+            {"result_summary": job_history.extract_summary(result, job_type)}
+            if result else {"error": "sem resultado (veja o terminal)"}
+        )
+    })
+
+
+def start_optimizer():
+
+    started_at = time.time()
+
+    _run_tool("optimizer", ["--days", _ask_history_days()])
 
     _offer_best_config(started_at)
 
@@ -376,15 +424,7 @@ def start_optimizer():
 
 def start_backtest():
 
-    os.environ["CRYPTO_BOT_LOG_PROCESS"] = "backtest"
-
-    run_process(
-        [
-            sys.executable,
-            "-m",
-            "backtest.runner"
-        ]
-    )
+    _run_tool("backtest", [])
 
 # =====================================================
 # FRONTEND AVAILABILITY

@@ -814,3 +814,29 @@ def test_optimizer_result_is_applied_only_after_yes(tmp_path, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda _: "s")
     launcher._offer_best_config(0.0)
     assert applied == [{"atr_stop_multiplier": 1.5}]
+
+
+def test_cli_runs_are_recorded_in_the_web_history(tmp_path, monkeypatch):
+
+    import json
+
+    from core.services import job_history
+    from scripts.bootstrap import launcher
+
+    reports = tmp_path / "backtest" / "reports"
+    reports.mkdir(parents=True)
+    monkeypatch.setattr(launcher, "ROOT", tmp_path)
+    monkeypatch.setattr(job_history, "HISTORY_FILE", reports / "jobs_history.json")
+    monkeypatch.setattr(
+        launcher, "run_process",
+        lambda command: (reports / "report.json").write_text(
+            json.dumps({"winrate": 0.5, "pnl": 1.0, "total_trades": 2})
+        )
+    )
+    monkeypatch.setenv("CRYPTO_BOT_LOG_PROCESS", "launcher")
+
+    launcher.start_backtest()
+
+    entry = job_history.load_history()[0]
+    assert (entry["type"], entry["status"]) == ("backtest", "done")
+    assert entry["result_summary"]["total_trades"] == 2

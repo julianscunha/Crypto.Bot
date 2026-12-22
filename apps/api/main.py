@@ -133,6 +133,13 @@ from apps.api.schemas.dashboard_schema import (
     RuntimeResponse
 )
 
+from core.services.job_history import (
+    MAX_HISTORY,
+    extract_summary,
+    load_history,
+    save_history,
+)
+
 from data.storage.database import (
     init_db
 )
@@ -796,17 +803,11 @@ PROJECT_ROOT_STR = str(
     Path(__file__).resolve().parents[2]
 )
 
-_HISTORY_FILE = (
-    Path(__file__).resolve().parents[2]
-    / "backtest" / "reports" / "jobs_history.json"
-)
 
 _BEST_CONFIG_FILE = (
     Path(__file__).resolve().parents[2]
     / "core" / "config" / "best_config.json"
 )
-
-MAX_HISTORY = 5
 
 
 def _live_job_settings() -> tuple[list[str], str, float]:
@@ -862,7 +863,7 @@ def _compute_job_timeout_seconds(job_type: str, days: int) -> int:
             symbols=symbols,
             interval=interval,
             minimum_rr=minimum_rr,
-            history=_load_history(),
+            history=load_history(),
         )
         timeout = estimate["estimate_seconds"] * JOB_TIMEOUT_SAFETY_FACTOR
     except Exception:
@@ -872,44 +873,6 @@ def _compute_job_timeout_seconds(job_type: str, days: int) -> int:
         max(timeout, JOB_TIMEOUT_FLOOR_SECONDS),
         JOB_TIMEOUT_CEILING_SECONDS,
     )
-
-
-def _load_history() -> list:
-    try:
-        if _HISTORY_FILE.exists():
-            return _json.loads(_HISTORY_FILE.read_text(encoding="utf-8"))
-    except Exception:
-        pass
-    return []
-
-
-def _save_history(entry: dict):
-    history = _load_history()
-    history.insert(0, entry)
-
-    # keep the MAX_HISTORY most recent entries per job type, not
-    # MAX_HISTORY total -- truncating the mixed list globally meant
-    # running the optimizer 5x wiped backtest's entries out of the
-    # file entirely, even though GET /jobs/history already filters
-    # by type correctly.
-    kept = []
-    counts = {}
-    for item in history:
-        item_type = item.get("type")
-        if counts.get(item_type, 0) >= MAX_HISTORY:
-            continue
-        kept.append(item)
-        counts[item_type] = counts.get(item_type, 0) + 1
-    history = kept
-
-    try:
-        _HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
-        _HISTORY_FILE.write_text(
-            _json.dumps(history, ensure_ascii=False, indent=2),
-            encoding="utf-8"
-        )
-    except Exception:
-        pass
 
 
 def _build_history_workload(job_type: str, extra_args: list | None = None) -> dict:
@@ -1033,7 +996,7 @@ def _run_job_subprocess_inner(job_type: str, module: str, extra_args: list = Non
             _current_job["result"] = result
 
         elapsed = round(_time.time() - _current_job["started_at"])
-        _save_history({
+        save_history({
             "type": job_type,
             "status": "done",
             "started_at": _current_job["started_at"],
@@ -1042,7 +1005,7 @@ def _run_job_subprocess_inner(job_type: str, module: str, extra_args: list = Non
             "extra_args": extra_args or [],
             "workload": workload,
             "hardware": hardware,
-            "result_summary": _extract_summary(result, job_type),
+            "result_summary": extract_summary(result, job_type),
         })
 
     except Exception as exc:
@@ -1052,7 +1015,7 @@ def _run_job_subprocess_inner(job_type: str, module: str, extra_args: list = Non
             _current_job["finished_at"] = _time.time()
             _current_job["error"] = str(exc)
 
-        _save_history({
+        save_history({
             "type": job_type,
             "status": "error",
             "started_at": _current_job["started_at"],
@@ -1124,35 +1087,6 @@ def _start_job(job_type: str, module: str, extra_args: list = None):
     return {"started": True, "type": job_type}
 
 
-def _extract_summary(result, job_type: str) -> dict:
-    """Extrai métricas chave do resultado para o histórico."""
-    if not result:
-        return {}
-    try:
-        if job_type == "optimizer" and isinstance(result, list) and result:
-            best = max(result, key=lambda x: x.get("score", 0))
-            p = best.get("params", best)
-            m = best.get("metrics", {})
-            return {
-                "tp": p.get("atr_take_profit_multiplier"),
-                "sl": p.get("atr_stop_multiplier"),
-                "trailing": p.get("atr_trailing_multiplier"),
-                "score": round(best.get("score", 0), 2),
-                "winrate": round(m.get("winrate", 0) * 100, 1),
-                "pnl": round(m.get("pnl", 0), 2),
-            }
-        if job_type == "backtest" and isinstance(result, dict):
-            return {
-                "winrate": round(result.get("winrate", 0) * 100, 1),
-                "pnl": round(result.get("pnl", 0), 2),
-                "total_trades": result.get("total_trades"),
-                "profit_factor": round(result.get("profit_factor", 0), 2),
-            }
-    except Exception:
-        pass
-    return {}
-
-
 @app.get("/jobs/estimate")
 async def jobs_estimate(jtype: str = "optimizer", days: int = 90):
     """
@@ -1160,7 +1094,7 @@ async def jobs_estimate(jtype: str = "optimizer", days: int = 90):
     Se não há histórico, retorna None (frontend mostra "—").
     Extrapola proporcionalmente: se 90d levou Xs, 30d leva ~X/3.
     """
-    history = _load_history()
+    history = load_history()
     symbols, interval, minimum_rr = _live_job_settings()
 
     estimate = estimate_job_duration_seconds(
@@ -1188,7 +1122,7 @@ async def jobs_estimate(jtype: str = "optimizer", days: int = 90):
 
 @app.get("/jobs/history")
 async def jobs_history(page: int = 1, jtype: str = "all"):
-    history = _load_history()
+    history = load_history()
 
     if jtype in ("optimizer", "backtest"):
         history = [
@@ -1222,7 +1156,7 @@ def _best_config_staleness_warning(config_mtime: float) -> str | None:
     that has nothing to do with their current setup.
     """
 
-    history = _load_history()
+    history = load_history()
 
     latest_done = next(
         (
