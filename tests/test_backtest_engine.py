@@ -148,3 +148,31 @@ class TestMetricsEngine:
         # should land in a small, sane range -- not be inflated 100x
         # by accidentally using winrate=66.67 instead of 0.6667
         assert -20 < result["expectancy"] < 20
+
+
+class TestReplayNeverTradesLive:
+
+    async def test_mode_live_replay_never_builds_exchange_client(self, monkeypatch, tmp_path):
+
+        from core.config.settings import settings
+        from core.services import binance_trading_client, execution_router
+        from core.agents import position_manager_agent
+
+        def forbidden(*args, **kwargs):
+            raise AssertionError("replay tentou falar com a exchange")
+
+        for module in (binance_trading_client, execution_router, position_manager_agent):
+            monkeypatch.setattr(module, "BinanceTradingClient", forbidden)
+
+        monkeypatch.setattr(settings, "MODE", "live")
+        seen = []
+        engine = ReplayEngine(csv_path=BULLISH_DATASET)
+
+        async def fake_replay():
+            seen.append(settings.MODE)
+
+        monkeypatch.setattr(engine, "_replay", fake_replay)
+        await engine.replay()
+
+        assert seen == ["paper"]
+        assert settings.MODE == "live"
