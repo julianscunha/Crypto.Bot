@@ -243,7 +243,11 @@ class TestStopRunner:
 
 class TestStartRunner:
 
-    def test_writes_a_real_pid_file(self):
+    def test_writes_a_real_pid_file(self, monkeypatch):
+
+        # Runner de verdade: nunca em live, qualquer que seja o ambiente
+        monkeypatch.setenv("MODE", "paper")
+        monkeypatch.setenv("LIVE_TRADING_CONFIRMED", "false")
 
         # a real subprocess running apps.trader.runner imports
         # core.utils.runner_pid independently in its own process --
@@ -282,7 +286,11 @@ class TestStartRunner:
 
 class TestRestartRunner:
 
-    def test_old_process_is_dead_and_new_one_is_different(self):
+    def test_old_process_is_dead_and_new_one_is_different(self, monkeypatch):
+
+        # Runner de verdade: nunca em live, qualquer que seja o ambiente
+        monkeypatch.setenv("MODE", "paper")
+        monkeypatch.setenv("LIVE_TRADING_CONFIRMED", "false")
 
         old_process = _start_fake_runner_process()
 

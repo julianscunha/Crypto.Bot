@@ -250,3 +250,18 @@ def _clean_indicator_state():
                 value.clear()
 
     yield
+
+
+@pytest.fixture(autouse=True)
+def _restore_environ():
+    """
+    update_settings() grava em os.environ. Sem restaurar, um MODE=live de um
+    teste chega aos processos que outro teste inicia (um Runner de verdade).
+    """
+
+    saved = dict(os.environ)
+
+    yield
+
+    os.environ.clear()
+    os.environ.update(saved)
