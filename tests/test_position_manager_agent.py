@@ -38,6 +38,8 @@ Implementing it surfaced two further bugs:
 
 import pytest
 
+from types import SimpleNamespace
+
 from unittest.mock import patch
 
 from core.bus.event_bus import EventBus
@@ -82,6 +84,17 @@ def _open_trade(
         trailing_stop=trailing_stop,
         entry_order_id=entry_order_id,
         order_list_id=order_list_id
+    )
+
+
+@pytest.fixture(autouse=True)
+def _oco_legs_filled(monkeypatch):
+    # padrão: ALL_DONE significa que a OCO vendeu tudo
+    async def sold(client, symbol, status):
+        return float("inf")
+
+    monkeypatch.setattr(
+        "core.agents.position_manager_agent.oco_sold_quantity", sold
     )
 
 
@@ -2382,3 +2395,23 @@ class TestLiveDynamicTakeProfitReplacesOco:
         )
 
         assert fresh.take_profit_extended is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sold, expected", [(0.0, False), (1.0, True)])
+async def test_canceled_oco_is_not_treated_as_filled(
+    monkeypatch, sold, expected
+):
+    async def fake_sold(client, symbol, status):
+        return sold
+
+    monkeypatch.setattr(
+        "core.agents.position_manager_agent.oco_sold_quantity", fake_sold
+    )
+
+    agent = PositionManagerAgent.__new__(PositionManagerAgent)
+    trade = SimpleNamespace(symbol="X", quantity=1.0)
+
+    assert await agent._oco_filled(
+        None, trade, {"listOrderStatus": "ALL_DONE"}
+    ) is expected

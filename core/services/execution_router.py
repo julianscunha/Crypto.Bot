@@ -408,7 +408,8 @@ class ExecutionRouter:
                 )
             )
 
-        except BinanceTradingError as error:
+        # qualquer falha aqui deixa a posição sem stop, não só erro da Binance
+        except Exception as error:
 
             return await self._handle_unprotected_position(
 
@@ -574,7 +575,7 @@ class ExecutionRouter:
                 reason="LIVE_OCO_FAILED_POSITION_CLOSED"
             )
 
-        except BinanceTradingError as close_error:
+        except Exception as close_error:
 
             # the worst case this module is designed around: entry
             # succeeded, protection failed, and the emergency close

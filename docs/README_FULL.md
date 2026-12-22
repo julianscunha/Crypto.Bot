@@ -1049,6 +1049,12 @@ Coberto por `tests/test_startup_reconciler.py` com mocks (sem acesso
 de rede real neste ambiente de dev — confirmado em
 `tests/test_binance_trading_client.py`).
 
+**Validado na Testnet em 2026-12-22** (OCO ativa, cancelada, executada, erro de
+consulta e ordem órfã). Uma OCO cancelada também volta `ALL_DONE`: o bot
+confere a quantidade executada e, se nada foi vendido, faz o fechamento de
+emergência. Lista de ordens inexistente (`-2018`, ex.: reset da Testnet ou
+troca de chaves) só alerta.
+
 #### Checklist de validação manual contra a Binance Testnet
 
 A suíte de testes só cobre respostas mockadas. Antes de confiar nessa

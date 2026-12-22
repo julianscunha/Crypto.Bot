@@ -843,3 +843,58 @@ class TestUnprotectedPositionHandling:
             result.reason
             != "LIVE_OCO_FAILED_POSITION_CLOSED"
         )
+
+
+class TestOcoRequestWithRealClient:
+    """
+    Bug fixed: the router passed already-formatted (str) prices to the
+    client, which formatted them again and raised TypeError after the
+    BUY had filled. Only _request is mocked so formatting really runs.
+    """
+
+    @pytest.mark.asyncio
+    async def test_oco_is_sent_and_non_binance_error_closes_position(
+        self
+    ):
+
+        sent = []
+
+        async def fake_request(self, method, path, params, signed):
+
+            sent.append((path, params))
+
+            if path == "/api/v3/orderList/oco":
+                return {"orderListId": 7}
+
+            return {"executedQty": "1.0", "cummulativeQuoteQty": "100.0"}
+
+        with patch(
+            "core.services.execution_router.settings.MODE", "live"
+        ), patch(
+            "core.services.execution_router.settings.BINANCE_TESTNET", True
+        ), patch.object(
+            BinanceTradingClient, "_request", new=fake_request
+        ):
+
+            result = await ExecutionRouter()._execute_live(
+                _make_payload(user_id=999_000_099)
+            )
+
+            assert result.reason == "LIVE_FILLED"
+            assert [p for p, _ in sent][1] == "/api/v3/orderList/oco"
+            float(sent[1][1]["abovePrice"])
+
+            sent.clear()
+
+            with patch.object(
+                BinanceTradingClient,
+                "place_oco_sell_order",
+                side_effect=TypeError("boom")
+            ):
+
+                result = await ExecutionRouter()._execute_live(
+                    _make_payload(user_id=999_000_098)
+                )
+
+        assert result.reason == "LIVE_OCO_FAILED_POSITION_CLOSED"
+        assert sent[-1][1]["side"] == "SELL"

@@ -110,18 +110,53 @@ class TestScenarioOcoAlreadyDone:
         client = _client()
 
         client.get_order_list_status.return_value = {
-            "listOrderStatus": "ALL_DONE"
+            "listOrderStatus": "ALL_DONE",
+            "orders": [{"orderId": 1}, {"orderId": 2}]
         }
+
+        client.get_order.side_effect = [
+            {"executedQty": "1.0"}, {"executedQty": "0.0"}
+        ]
 
         await reconcile_on_startup(
             client,
             symbols=["RCTESTUSDT"]
         )
 
+        client.place_market_order.assert_not_awaited()
+
         refreshed = trades_repository.get_trade(trade.id)
 
         assert refreshed.status == "CLOSED"
         assert refreshed.exit_reason == "RECONCILED_CLOSED"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("sold, sells, status", [
+        ("0.0", 1, "CLOSED"),
+        ("0.5", 0, "OPEN")
+    ])
+    async def test_oco_canceled_or_partial_is_not_treated_as_closed(
+        self, sold, sells, status
+    ):
+
+        trade = _open_trade()
+
+        client = _client()
+
+        client.get_order_list_status.return_value = {
+            "listOrderStatus": "ALL_DONE",
+            "orders": [{"orderId": 1}]
+        }
+
+        client.get_order.return_value = {"executedQty": sold}
+
+        await reconcile_on_startup(
+            client,
+            symbols=["RCTESTUSDT"]
+        )
+
+        assert client.place_market_order.await_count == sells
+        assert trades_repository.get_trade(trade.id).status == status
 
     @pytest.mark.asyncio
     async def test_oco_still_executing_leaves_trade_open(self):
@@ -314,3 +349,28 @@ class TestScenarioOrphanOrders:
             client,
             symbols=["RCTESTUSDT"]
         )
+
+
+@pytest.mark.asyncio
+async def test_untracked_sell_order_blocks_emergency_close():
+
+    trade = _open_trade()
+
+    client = _client()
+
+    client.get_order_list_status.return_value = {
+        "listOrderStatus": "ALL_DONE",
+        "orders": [{"orderId": 1}]
+    }
+
+    client.get_order.return_value = {"executedQty": "0.0"}
+
+    client.get_open_orders.return_value = [
+        {"side": "SELL", "orderListId": 999, "orderId": 2}
+    ]
+
+    await reconcile_on_startup(client, symbols=["RCTESTUSDT"])
+
+    client.place_market_order.assert_not_awaited()
+
+    assert trades_repository.get_trade(trade.id).status == "OPEN"

@@ -27,6 +27,7 @@ from core.services.market_regime_service import (
 from core.services.binance_trading_client import (
     BinanceTradingClient,
     BinanceTradingError,
+    oco_sold_quantity,
     MainnetNotConfirmedError
 )
 
@@ -932,13 +933,7 @@ class PositionManagerAgent:
 
             return False
 
-        list_order_status = (
-            status.get(
-                "listOrderStatus"
-            )
-        )
-
-        if list_order_status == "ALL_DONE":
+        if await self._oco_filled(client, trade, status):
 
             return True
 
@@ -1091,12 +1086,41 @@ class PositionManagerAgent:
 
             return False
 
-        return (
-            status.get(
-                "listOrderStatus"
+        return await self._oco_filled(client, trade, status)
+
+    async def _oco_filled(self, client, trade, status) -> bool:
+
+        if status.get("listOrderStatus") != "ALL_DONE":
+
+            return False
+
+        try:
+            sold = await oco_sold_quantity(client, trade.symbol, status)
+
+        except BinanceTradingError as error:
+            log(
+                "POSITION",
+                f"LIVE OCO LEG CHECK FAILED symbol={trade.symbol} {error}",
+                "WARNING"
             )
-            == "ALL_DONE"
+            return False
+
+        # tolerância só para o arredondamento ao step size
+        if sold >= trade.quantity * 0.999:
+
+            return True
+
+        log(
+            "POSITION",
+            (
+                "LIVE OCO ENDED WITHOUT SELLING THE POSITION "
+                f"symbol={trade.symbol} sold={sold} qty={trade.quantity} -- "
+                "MANUAL INTERVENTION REQUIRED IMMEDIATELY"
+            ),
+            "CRITICAL"
         )
+
+        return False
 
     # =====================================================
     # REPLACE OCO (BREAKEVEN / DYNAMIC TAKE PROFIT)
@@ -1129,6 +1153,29 @@ class PositionManagerAgent:
         new_take_profit: float,
         context: str
     ):
+
+        from core.services.exchange_filters import format_price
+
+        tp_str  = format_price(trade.symbol, new_take_profit)
+        sl_str  = format_price(trade.symbol, new_stop_loss)
+        sll_str = format_price(trade.symbol, new_stop_loss * 0.999)
+
+        # Garantir relação de preços: TP > SL > SL_LIMIT
+        # Se invertidos após arredondamento, abortar com a OCO antiga de pé
+        tp_f  = float(tp_str)
+        sl_f  = float(sl_str)
+        sll_f = float(sll_str)
+
+        if not (tp_f > sl_f > sll_f):
+            log(
+                "POSITION",
+                (
+                    f"{context} OCO ABORTADA: relação de preços inválida "
+                    f"TP={tp_f} SL={sl_f} SLL={sll_f} symbol={trade.symbol}"
+                ),
+                "WARNING"
+            )
+            return None
 
         try:
 
@@ -1182,29 +1229,6 @@ class PositionManagerAgent:
         # NEW OCO
         # =================================================
 
-        from core.services.exchange_filters import format_price
-
-        tp_str  = format_price(trade.symbol, new_take_profit)
-        sl_str  = format_price(trade.symbol, new_stop_loss)
-        sll_str = format_price(trade.symbol, new_stop_loss * 0.999)
-
-        # Garantir relação de preços: TP > SL > SL_LIMIT
-        # Se estiverem invertidos após arredondamento, abortar
-        tp_f  = float(tp_str)
-        sl_f  = float(sl_str)
-        sll_f = float(sll_str)
-
-        if not (tp_f > sl_f > sll_f):
-            log(
-                "POSITION",
-                (
-                    f"{context} OCO ABORTADA: relação de preços inválida "
-                    f"TP={tp_f} SL={sl_f} SLL={sll_f} symbol={trade.symbol}"
-                ),
-                "WARNING"
-            )
-            return None
-
         try:
 
             oco_response = (
@@ -1223,7 +1247,7 @@ class PositionManagerAgent:
                 )
             )
 
-        except BinanceTradingError as error:
+        except Exception as error:
 
             log(
                 "POSITION",
@@ -1268,7 +1292,7 @@ class PositionManagerAgent:
                     reason=f"{context}_EMERGENCY_CLOSE"
                 )
 
-            except BinanceTradingError as sell_error:
+            except Exception as sell_error:
 
                 log(
                     "POSITION",

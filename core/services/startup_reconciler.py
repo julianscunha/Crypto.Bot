@@ -35,16 +35,16 @@ esteja indisponível ou desconfigurado.
 """
 
 from core.services.alert_service import send_alert
-from core.services.binance_trading_client import BinanceTradingError
+from core.services.binance_trading_client import BinanceTradingError, oco_sold_quantity
 from core.utils.console_logger import log
 from data.storage.repositories.trades_repository import trades_repository
 
 
 DEFAULT_USER_ID = 0
 
-# Binance error code for "Order does not exist" -- the only case where
-# we can be confident the OCO is genuinely gone rather than the
-# request itself having failed for an unrelated reason.
+# Binance error code for "Order does not exist". -2018 (order list
+# unknown to this account: keys/testnet switched or testnet reset)
+# deliberately only alerts -- selling there could sell other holdings.
 ORDER_NOT_FOUND_CODE = -2013
 
 
@@ -68,14 +68,14 @@ async def reconcile_on_startup(client, symbols: list[str] | None = None) -> None
 
         for trade in open_trades:
 
-            await _reconcile_trade(client, trade)
+            await _reconcile_trade(client, trade, open_trades)
 
     await _reconcile_orphan_orders(client, open_trades, symbols)
 
     log("SYSTEM", "RECONCILIAÇÃO concluída")
 
 
-async def _reconcile_trade(client, trade) -> None:
+async def _reconcile_trade(client, trade, open_trades) -> None:
 
     symbol    = trade.symbol
     trade_id  = trade.id
@@ -117,6 +117,65 @@ async def _reconcile_trade(client, trade) -> None:
         list_status = status.get("listOrderStatus", "")
 
         if list_status == "ALL_DONE":
+
+            # ALL_DONE também é o status de uma OCO cancelada: só a
+            # quantidade executada das pernas diz se a posição saiu
+            # try próprio: um -2013 de uma perna não significa que a
+            # OCO sumiu, e não pode disparar venda
+            try:
+                sold = await oco_sold_quantity(client, symbol, status)
+
+            except Exception as error:
+
+                message = (
+                    f"RECONCILIAÇÃO {symbol} id={trade_id}: "
+                    f"falha ao consultar as ordens da OCO ({error}) — "
+                    "INTERVENÇÃO MANUAL NECESSÁRIA"
+                )
+
+                log("SYSTEM", message, "CRITICAL")
+
+                await send_alert(
+                    "CRITICAL", message, symbol=symbol, trade_id=trade_id
+                )
+
+                return
+
+            if sold <= 0:
+
+                log(
+                    "SYSTEM",
+                    (
+                        f"RECONCILIAÇÃO {symbol} id={trade_id}: "
+                        "OCO cancelada sem executar — posição sem proteção, "
+                        "tentando fechar com market sell"
+                    ),
+                    "ERROR"
+                )
+
+                await _emergency_close(client, trade, open_trades)
+
+                return
+
+            # tolerância só para o arredondamento ao step size
+            if sold < trade.quantity * 0.999:
+
+                message = (
+                    f"RECONCILIAÇÃO {symbol} id={trade_id}: "
+                    f"OCO encerrada com execução parcial ({sold} de "
+                    f"{trade.quantity}) — INTERVENÇÃO MANUAL NECESSÁRIA"
+                )
+
+                log("SYSTEM", message, "CRITICAL")
+
+                await send_alert(
+                    "CRITICAL",
+                    message,
+                    symbol=symbol,
+                    trade_id=trade_id
+                )
+
+                return
 
             # OCO executou enquanto bot estava offline
             log(
@@ -173,7 +232,7 @@ async def _reconcile_trade(client, trade) -> None:
                 "ERROR"
             )
 
-            await _emergency_close(client, trade)
+            await _emergency_close(client, trade, open_trades)
 
             return
 
@@ -198,12 +257,24 @@ async def _reconcile_trade(client, trade) -> None:
         )
 
 
-async def _emergency_close(client, trade) -> None:
+async def _emergency_close(client, trade, open_trades) -> None:
 
     symbol   = trade.symbol
     trade_id = trade.id
 
     try:
+        # uma venda em aberto que o banco não conhece pode ser a OCO
+        # substituta desta posição: vender agora duplicaria a saída
+        known = {
+            int(t.order_list_id) for t in open_trades if t.order_list_id
+        }
+
+        if any(
+            o.get("side") == "SELL" and o.get("orderListId", -1) not in known
+            for o in await client.get_open_orders(symbol=symbol)
+        ):
+            raise RuntimeError("há ordem de venda não rastreada em aberto")
+
         await client.place_market_order(
             symbol=symbol,
             side="SELL",
@@ -228,14 +299,16 @@ async def _emergency_close(client, trade) -> None:
 
     except Exception as sell_error:
 
-        log(
-            "SYSTEM",
-            (
-                f"RECONCILIAÇÃO {symbol} id={trade_id}: "
-                f"FALHA NO FECHAMENTO DE EMERGÊNCIA — {sell_error} — "
-                "INTERVENÇÃO MANUAL NECESSÁRIA IMEDIATAMENTE"
-            ),
-            "ERROR"
+        message = (
+            f"RECONCILIAÇÃO {symbol} id={trade_id}: "
+            f"FALHA NO FECHAMENTO DE EMERGÊNCIA — {sell_error} — "
+            "INTERVENÇÃO MANUAL NECESSÁRIA IMEDIATAMENTE"
+        )
+
+        log("SYSTEM", message, "ERROR")
+
+        await send_alert(
+            "CRITICAL", message, symbol=symbol, trade_id=trade_id
         )
 
 

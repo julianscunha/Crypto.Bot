@@ -104,6 +104,20 @@ MAX_RATE_LIMIT_RETRIES = 3
 DEFAULT_RATE_LIMIT_RETRY_SECONDS = 2
 
 
+async def oco_sold_quantity(client, symbol: str, status: dict) -> float:
+    """
+    Quantidade realmente vendida pelas pernas de uma OCO. ALL_DONE
+    sozinho não basta: uma OCO cancelada também volta ALL_DONE.
+    """
+    sold = 0.0
+
+    for leg in status["orders"]:
+        order = await client.get_order(symbol=symbol, order_id=leg["orderId"])
+        sold += float(order["executedQty"])
+
+    return sold
+
+
 class BinanceTradingError(
     Exception
 ):
@@ -760,8 +774,6 @@ class BinanceTradingClient:
             "/api/v3/orderList",
 
             {
-                "symbol": symbol,
-
                 "orderListId": order_list_id
             },
 

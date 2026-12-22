@@ -46,7 +46,7 @@ def format_quantity(
     # Arredondar para o step size
     tick = 10 ** (-prec) if prec > 0 else 1
     rounded = round(
-        int(quantity / tick) * tick,
+        int(quantity / tick + 1e-9) * tick,
         prec
     )
 
@@ -63,6 +63,9 @@ def format_price(
 
     f = get_filters(symbol)
     prec = f["price_precision"]
+
+    # os chamadores já podem mandar o preço formatado (str)
+    price = float(price)
 
     # Arredondar para o tick size
     tick = f["tick_size"]
