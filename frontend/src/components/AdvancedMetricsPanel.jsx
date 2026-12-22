@@ -12,7 +12,7 @@ export function AdvancedMetricsPanel({ metrics }) {
   if (!metrics || metrics.sample_size === 0) {
     return (
       <div className="empty-state">
-        Not enough closed trades yet to compute risk-adjusted metrics.
+        Ainda não há trades fechados suficientes para calcular métricas de risco.
       </div>
     );
   }
@@ -20,39 +20,39 @@ export function AdvancedMetricsPanel({ metrics }) {
   return (
     <div className="advanced-metrics-grid">
       <StatCard
-        label="Sharpe ratio"
+        label="Índice Sharpe"
         value={metrics.sharpe_ratio.toFixed(2)}
         tone={toneForRatio(metrics.sharpe_ratio)}
-        sublabel="Return per unit of volatility"
+        sublabel="Retorno por unidade de volatilidade"
       />
       <StatCard
-        label="Sortino ratio"
+        label="Índice Sortino"
         value={metrics.sortino_ratio.toFixed(2)}
         tone={toneForRatio(metrics.sortino_ratio)}
-        sublabel="Return per unit of downside risk"
+        sublabel="Retorno por unidade de risco de queda"
       />
       <StatCard
-        label="Max drawdown"
+        label="Drawdown máximo"
         value={formatUsd(metrics.max_drawdown)}
         tone={metrics.max_drawdown < 0 ? "negative" : "neutral"}
-        sublabel="Peak-to-trough, all-time"
+        sublabel="Do pico ao vale, histórico"
       />
       <StatCard
-        label="Profit factor"
+        label="Fator de lucro"
         value={metrics.profit_factor.toFixed(2)}
         tone={metrics.profit_factor >= 1 ? "positive" : "negative"}
-        sublabel="Gross profit ÷ gross loss"
+        sublabel="Lucro bruto ÷ perda bruta"
       />
       <StatCard
-        label="Win streak"
+        label="Ganhos seguidos"
         value={`${metrics.current_win_streak}`}
-        sublabel={`Best: ${metrics.max_win_streak}`}
+        sublabel={`Melhor: ${metrics.max_win_streak}`}
         tone={metrics.current_win_streak > 0 ? "positive" : "neutral"}
       />
       <StatCard
-        label="Loss streak"
+        label="Perdas seguidas"
         value={`${metrics.current_loss_streak}`}
-        sublabel={`Worst: ${metrics.max_loss_streak}`}
+        sublabel={`Pior: ${metrics.max_loss_streak}`}
         tone={metrics.current_loss_streak > 0 ? "negative" : "neutral"}
       />
     </div>

@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { Fragment, useState, useEffect } from "react";
+import { Modal } from "../components/Modal";
 import { usePolling } from "../hooks/usePolling";
 import { api, ApiError } from "../api/client";
 import { Panel } from "../components/Panel";
@@ -26,7 +27,6 @@ export function Tools() {
   const [job, setJob] = useState(null);
   const [progress, setProgress] = useState(null);
   const [runnerRunning, setRunnerRunning] = useState(false);
-  const [toast, setToast] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [optimizerDays, setOptimizerDays] = useState(90);
   const [showApplyModal, setShowApplyModal] = useState(false);
@@ -120,17 +120,7 @@ export function Tools() {
     loadHistory("backtest", 1);
   }, []);
 
-  function showToast(msg) {
-    setToast(msg);
-    setTimeout(() => setToast(null), 4000);
-  }
-
   async function handleRun(type) {
-    if (runnerRunning) {
-      showToast("Pare o bot antes de rodar o optimizer ou backtest.");
-      return;
-    }
-
     setActionError(null);
     setApplyResult(null);
     setProgress(null);
@@ -175,12 +165,9 @@ export function Tools() {
     <div className="settings">
       <header className="dashboard__header">
         <div>
-          <span className="dashboard__eyebrow">Calibração</span>
           <h1 className="dashboard__title">Ferramentas</h1>
         </div>
       </header>
-
-      {toast && <div className="tools-toast">{toast}</div>}
 
       <div className="settings__grid">
         {runnerRunning && !isRunningJob && (
@@ -191,17 +178,19 @@ export function Tools() {
           </div>
         )}
 
-        <Panel eyebrow="Calibração automática" title="Optimizer">
+        <Panel title="Optimizer">
           <p className="settings__intro">
             Baixa dados reais da Binance, testa 24 combinações de TP/SL/trailing
             e salva a melhor configuração.
           </p>
 
-          <div className="days-selector">
+          <div className="days-selector" role="group" aria-label="Período">
             <span className="days-selector__label">Período:</span>
             {[30, 60, 90].map(d => (
               <button
                 key={d}
+                type="button"
+                aria-pressed={optimizerDays === d}
                 className={`days-btn ${optimizerDays === d ? "days-btn--active" : ""}`}
                 onClick={() => setOptimizerDays(d)}
                 disabled={isRunningJob}
@@ -239,7 +228,7 @@ export function Tools() {
               disabled={isRunningJob || runnerRunning}
               onClick={() => handleRun("optimizer")}
             >
-              {isRunningJob && job?.type === "optimizer" ? "Rodando…" : "▶ Executar Optimizer"}
+              {isRunningJob && job?.type === "optimizer" ? "Rodando…" : <><Icon name="play" size={12} /> Executar Optimizer</>}
             </button>
           </div>
 
@@ -253,7 +242,7 @@ export function Tools() {
           />
         </Panel>
 
-        <Panel eyebrow="Validação histórica" title="Backtest">
+        <Panel title="Backtest">
           <p className="settings__intro">
             Roda a estratégia atual sobre os datasets históricos e exibe métricas de desempenho.
           </p>
@@ -282,7 +271,7 @@ export function Tools() {
               disabled={isRunningJob || runnerRunning}
               onClick={() => handleRun("backtest")}
             >
-              {isRunningJob && job?.type === "backtest" ? "Rodando…" : "▶ Executar Backtest"}
+              {isRunningJob && job?.type === "backtest" ? "Rodando…" : <><Icon name="play" size={12} /> Executar Backtest</>}
             </button>
           </div>
 
@@ -298,7 +287,7 @@ export function Tools() {
 
         {job && job.status !== "idle" && (
           <div className="dashboard__span-2">
-            <Panel eyebrow="Execução atual" title={job.type === "optimizer" ? "Optimizer" : "Backtest"}>
+            <Panel title={job.type === "optimizer" ? "Optimizer" : "Backtest"}>
               <JobStatus job={job} progress={progress} />
 
               {job.status === "done" && job.type === "optimizer" && !applyResult && (
@@ -327,7 +316,7 @@ export function Tools() {
 
         {actionError && (
           <div className="dashboard__span-2">
-            <div className="form-message form-message--error" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div className="form-message form-message--error" role="alert" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <span>{actionError}</span>
               {actionError.includes("job em execução") && (
                 <button
@@ -380,13 +369,13 @@ function JobHistoryBlock({ title, items, meta, page, onPrev, onNext }) {
       {meta.pages > 1 && (
         <div className="job-history__pagination">
           <button className="button button--ghost" disabled={page <= 1} onClick={onPrev}>
-            ← Anterior
+            Anterior
           </button>
           <span className="job-history__page">
             {page} / {meta.pages}
           </span>
           <button className="button button--ghost" disabled={page >= meta.pages} onClick={onNext}>
-            Próximo →
+            Próximo
           </button>
         </div>
       )}
@@ -454,10 +443,16 @@ function ApplyPreviewModal({ preview, onConfirm, onCancel }) {
   const changed = Object.keys(next).filter(k => current[k] !== next[k]);
 
   return (
-    <div className="modal-overlay" role="dialog" aria-modal="true">
-      <div className="modal">
-        <h3 className="modal__title">Aplicar melhores configurações?</h3>
-
+    <Modal
+      title="Aplicar melhores configurações?"
+      onCancel={onCancel}
+      actions={<>
+        <button type="button" className="button button--ghost" onClick={onCancel}>Cancelar</button>
+        <button type="button" className="button button--primary" onClick={onConfirm} disabled={changed.length === 0}>
+          Aplicar
+        </button>
+      </>}
+    >
         {warning && (
           <p className="form-message form-message--warning"><Icon name="warning" size={12} /> {warning}</p>
         )}
@@ -487,14 +482,7 @@ function ApplyPreviewModal({ preview, onConfirm, onCancel }) {
           <p className="modal__body modal__body--muted">Nenhuma alteração — configuração atual já é a melhor.</p>
         )}
 
-        <div className="modal__actions">
-          <button type="button" className="button button--ghost" onClick={onCancel}>Cancelar</button>
-          <button type="button" className="button button--primary" onClick={onConfirm} disabled={changed.length === 0}>
-            Aplicar
-          </button>
-        </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -520,9 +508,11 @@ function JobStatus({ job, progress }) {
       {job.status === "running" && (
         showRealProgress
           ? <RealProgressBar progress={progress} />
-          : <div className="progress-bar"><div className="progress-bar__fill progress-bar__fill--animated" /></div>
+          : <div className="progress-bar" role="progressbar" aria-label="Em execução"><div className="progress-bar__fill progress-bar__fill--animated" /></div>
       )}
-      {job.status === "error" && <div className="form-message form-message--error">{job.error}</div>}
+      {job.status === "error" && <div className="form-message form-message--error" role="alert">
+        Falha na execução: {job.error}. Verifique a conexão e rode de novo; detalhes em logs/runtime-{job.type}.log.
+      </div>}
       {job.status === "done" && job.result && <ResultTable job={job} />}
     </div>
   );
@@ -532,7 +522,7 @@ function RealProgressBar({ progress }) {
   const { current, total, percent, phase } = progress;
   return (
     <div className="real-progress">
-      <div className="real-progress__bar">
+      <div className="real-progress__bar" role="progressbar" aria-label="Progresso" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
         <div className="real-progress__fill" style={{ width: `${percent}%` }} />
       </div>
       <div className="real-progress__meta">
@@ -555,7 +545,7 @@ function ResultTable({ job }) {
         <p className="result-table__title">Melhor combinação</p>
         <div className="result-table__grid">
           {[["Take Profit ×", p.atr_take_profit_multiplier], ["Stop Loss ×", p.atr_stop_multiplier], ["Trailing ×", p.atr_trailing_multiplier], ["Score", best.score?.toFixed(2)], ["Win Rate", `${((m.winrate || 0) * 100).toFixed(1)}%`], ["PnL", m.pnl?.toFixed(2)], ["Profit Factor", m.profit_factor?.toFixed(2)], ["Trades", m.total_trades]].map(([l, v]) => (
-            <><span key={l + "l"} className="result-table__label">{l}</span><span key={l + "v"} className="result-table__value">{v ?? "—"}</span></>
+            <Fragment key={l}><span className="result-table__label">{l}</span><span className="result-table__value">{v ?? "—"}</span></Fragment>
           ))}
         </div>
       </div>
@@ -567,7 +557,7 @@ function ResultTable({ job }) {
         <p className="result-table__title">Resultado do backtest</p>
         <div className="result-table__grid">
           {[["Total trades", r.total_trades], ["Win Rate", `${((r.winrate || 0) * 100).toFixed(1)}%`], ["PnL", r.pnl?.toFixed(2)], ["Profit Factor", r.profit_factor?.toFixed(2)], ["Max Drawdown", r.max_drawdown?.toFixed(2)], ["Expectancy", r.expectancy?.toFixed(2)], ["Risco/Retorno", r.risk_reward?.toFixed(2)], ["Sharpe", r.sharpe_ratio?.toFixed(2)]].map(([l, v]) => (
-            <><span key={l + "l"} className="result-table__label">{l}</span><span key={l + "v"} className="result-table__value">{v ?? "—"}</span></>
+            <Fragment key={l}><span className="result-table__label">{l}</span><span className="result-table__value">{v ?? "—"}</span></Fragment>
           ))}
         </div>
       </div>
@@ -589,7 +579,7 @@ function estimateDescription(estimate) {
   const source = basis === "history" ? "baseada em histórico" : "heurística";
   const memory = Number(hardware.memory_gb || 0).toFixed(1);
 
-  return `${source} · ${profile.symbol_count} pares · ${profile.candles_per_symbol} candles/pare · ${profile.combination_count} combinações · ${hardware.cpu_count} CPUs · ${memory} GB RAM`;
+  return `${source} · ${profile.symbol_count} pares · ${profile.candles_per_symbol} candles/par${profile.combination_count > 1 ? ` · ${profile.combination_count} combinações` : ""} · ${hardware.cpu_count} CPUs · ${memory} GB RAM`;
 }
 
 function formatElapsed(seconds) {

@@ -6,14 +6,17 @@ import { Operation } from "./pages/Operation";
 import { Settings } from "./pages/Settings";
 import { Tools } from "./pages/Tools";
 import { formatUsd } from "./lib/format";
+import { unsaved } from "./lib/unsaved";
+import { Modal } from "./components/Modal";
+import { Icon } from "./components/Icon";
 import "./App.css";
 import "./components.css";
 
 const NAV_ITEMS = [
-  { id: "dashboard", label: "MONITOR" },
-  { id: "operation", label: "OPERAÇÃO" },
-  { id: "tools", label: "FERRAMENTAS" },
-  { id: "settings", label: "CONFIGURAÇÕES" },
+  { id: "dashboard", label: "Monitor" },
+  { id: "operation", label: "Operação" },
+  { id: "tools", label: "Ferramentas" },
+  { id: "settings", label: "Configurações" },
 ];
 
 const MODE_LABELS = {
@@ -30,13 +33,15 @@ function getModeKey(health) {
 
 export default function App() {
   const [activePage, setActivePage] = useState("dashboard");
-  const { data: health } = usePolling(api.getHealth, 5000);
+  const { data: health, error: healthError, refresh: refreshHealth } = usePolling(api.getHealth, 5000);
   const { data: runnerStatus, refresh: refreshRunner } = usePolling(api.getRunnerStatus, 3000);
 
   const [ping, setPing] = useState(null);
   const [isTogglingRunner, setIsTogglingRunner] = useState(false);
   const [runnerError, setRunnerError] = useState(null);
   const [jobStatus, setJobStatus] = useState(null);
+  const [confirmRunner, setConfirmRunner] = useState(null); // "start" | "stop"
+  const [pendingPage, setPendingPage] = useState(null);
   const { data: startupCheck, refresh: refreshStartupCheck } = usePolling(api.getRunnerStartCheck, 30000);
 
   useEffect(() => {
@@ -51,11 +56,20 @@ export default function App() {
   useEffect(() => {
     function handleSettingsUpdated() {
       refreshStartupCheck();
+      refreshHealth();
     }
 
     window.addEventListener("crypto-bot-settings-updated", handleSettingsUpdated);
     return () => window.removeEventListener("crypto-bot-settings-updated", handleSettingsUpdated);
-  }, [refreshStartupCheck]);
+  }, [refreshStartupCheck, refreshHealth]);
+
+  useEffect(() => {
+    function warnUnsaved(e) {
+      if (unsaved.current) e.preventDefault();
+    }
+    window.addEventListener("beforeunload", warnUnsaved);
+    return () => window.removeEventListener("beforeunload", warnUnsaved);
+  }, []);
 
   const jobRunning = jobStatus === "running";
 
@@ -74,7 +88,7 @@ export default function App() {
     return () => clearInterval(interval);
   }, []);
 
-  const isConnected = health != null;
+  const isConnected = health != null && !healthError;
   const isRunning = runnerStatus?.running ?? false;
   const mode = health?.mode ?? null;
   const modeKey = getModeKey(health);
@@ -85,11 +99,25 @@ export default function App() {
     ? "var(--signal-positive)"
     : "var(--text-tertiary)";
 
-  async function handleToggleRunner() {
+  function navigate(page) {
+    if (page === activePage) return;
+    if (unsaved.current) setPendingPage(page);
+    else setActivePage(page);
+  }
+
+  function handleRunnerClick() {
+    if (isRunning) setConfirmRunner("stop");
+    else if (modeKey === "live_mainnet" || startupCheck?.allowed === false) setConfirmRunner("start");
+    else handleToggleRunner("start");
+  }
+
+  // a ação vem de quem confirmou, não do estado atual do bot
+  async function handleToggleRunner(action) {
+    setConfirmRunner(null);
     setIsTogglingRunner(true);
     setRunnerError(null);
     try {
-      if (isRunning) {
+      if (action === "stop") {
         await api.stopRunner();
       } else {
         if (jobRunning) {
@@ -131,7 +159,8 @@ export default function App() {
             <button
               key={item.id}
               className={`nav__item ${activePage === item.id ? "nav__item--active" : ""}`}
-              onClick={() => setActivePage(item.id)}
+              aria-current={activePage === item.id ? "page" : undefined}
+              onClick={() => navigate(item.id)}
             >
               {item.label}
             </button>
@@ -142,7 +171,7 @@ export default function App() {
           {/* Play/Stop */}
           <button
             className={`runner-toggle ${isRunning ? "runner-toggle--stop" : "runner-toggle--start"}`}
-            onClick={handleToggleRunner}
+            onClick={handleRunnerClick}
             disabled={isTogglingRunner || !isConnected || (!isRunning && jobRunning)}
             title={
               jobRunning && !isRunning
@@ -153,12 +182,12 @@ export default function App() {
             {isTogglingRunner
               ? "Aguardando…"
               : isRunning
-              ? "⏹ PARAR BOT"
-              : "▶ INICIAR BOT"}
+              ? <><Icon name="stop" size={12} /> Parar bot</>
+              : <><Icon name="play" size={12} /> Iniciar bot</>}
           </button>
 
           {runnerError && (
-            <div className="runner-error">{runnerError}</div>
+            <div className="runner-error" role="alert">{runnerError}</div>
           )}
 
           {!isRunning && startupCheck && (
@@ -182,15 +211,18 @@ export default function App() {
           )}
 
           {/* Status badge */}
-          <div className="shell__status">
+          <div className="shell__status" role="status">
             <span className={`status-dot ${isConnected ? "status-dot--ok" : "status-dot--off"}`} />
             <div className="shell__status-text">
               <span className="shell__status-label">
-                {isConnected ? "API CONECTADA" : "API OFFLINE"}
+                {isConnected ? "API conectada" : "API offline"}
               </span>
               <div className="shell__status-meta">
                 {mode && (
-                  <span className="shell__mode" style={{ color: modeColor }}>
+                  <span
+                    className={`shell__mode ${modeKey === "live_mainnet" ? "shell__mode--danger" : ""}`}
+                    style={{ color: modeColor }}
+                  >
                     {MODE_LABELS[modeKey] ?? mode?.toUpperCase()}
                   </span>
                 )}
@@ -211,6 +243,63 @@ export default function App() {
         {activePage === "tools" && <Tools />}
         {activePage === "settings" && <Settings />}
       </main>
+
+      {confirmRunner === "stop" && (
+        <Modal
+          title="Parar o bot?"
+          onCancel={() => setConfirmRunner(null)}
+          actions={<>
+            <button type="button" className="button button--ghost" onClick={() => setConfirmRunner(null)}>Cancelar</button>
+            <button type="button" className="button button--danger" onClick={() => handleToggleRunner("stop")}>Parar bot</button>
+          </>}
+        >
+          <p className="modal__body">
+            Parado, o bot não gerencia posições abertas (trailing stop, breakeven e saídas simuladas).
+            Em modo Live, ordens de proteção já enviadas à Binance continuam lá.
+          </p>
+        </Modal>
+      )}
+
+      {confirmRunner === "start" && (
+        <Modal
+          title={modeKey === "live_mainnet" ? "Iniciar em Live Mainnet?" : "Iniciar mesmo assim?"}
+          onCancel={() => setConfirmRunner(null)}
+          actions={<>
+            <button type="button" className="button button--ghost" onClick={() => setConfirmRunner(null)}>Cancelar</button>
+            <button type="button" className={`button ${modeKey === "live_mainnet" ? "button--danger" : "button--primary"}`} onClick={() => handleToggleRunner("start")}>Iniciar bot</button>
+          </>}
+        >
+          {modeKey === "live_mainnet" && (
+            <p className="modal__body"><strong>Ordens reais, com dinheiro real.</strong></p>
+          )}
+          {startupCheck?.allowed === false && (
+            <p className="modal__body">{startupCheck.reason || "O saldo atual está abaixo do mínimo estimado."}</p>
+          )}
+        </Modal>
+      )}
+
+      {pendingPage && (
+        <Modal
+          title="Descartar alterações?"
+          onCancel={() => setPendingPage(null)}
+          actions={<>
+            <button type="button" className="button button--ghost" onClick={() => setPendingPage(null)}>Continuar editando</button>
+            <button
+              type="button"
+              className="button button--danger"
+              onClick={() => {
+                unsaved.current = false;
+                setActivePage(pendingPage);
+                setPendingPage(null);
+              }}
+            >
+              Descartar
+            </button>
+          </>}
+        >
+          <p className="modal__body">Há alterações que ainda não foram salvas.</p>
+        </Modal>
+      )}
     </div>
   );
 }

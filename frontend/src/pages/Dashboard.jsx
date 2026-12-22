@@ -21,21 +21,21 @@ export function Dashboard() {
   const { data: advancedMetrics } = usePolling(api.getAdvancedMetrics, 5000);
 
   if (isLoading && !data) {
-    return <div className="loading-state">Connecting to the engine…</div>;
+    return <div className="loading-state">Conectando ao motor…</div>;
   }
 
   if (error && !data) {
     return (
       <div className="error-state">
-        <h2>Can't reach the API</h2>
+        <h2>Não foi possível conectar à API</h2>
         <p>
           {error instanceof ApiError
             ? error.message
-            : "An unexpected error occurred."}
+            : "Ocorreu um erro inesperado."}
         </p>
         <p className="error-state__hint">
-          Start it with <code>uvicorn apps.api.main:app</code> or run the
-          launcher's Full Stack option.
+          Inicie com <code>uvicorn apps.api.main:app</code> ou use a opção Full
+          Stack do launcher.
         </p>
       </div>
     );
@@ -48,32 +48,40 @@ export function Dashboard() {
     <div className="dashboard">
       <header className="dashboard__header">
         <div>
-          <span className="dashboard__eyebrow">Live monitor</span>
-          <h1 className="dashboard__title">Trading Session</h1>
+          <h1 className="dashboard__title">Monitor</h1>
         </div>
         <div className="dashboard__header-meta">
           <Badge tone={runtime.websocket_connected ? "positive" : "negative"}>
-            {runtime.websocket_connected ? "Market feed live" : "Feed down"}
+            {runtime.websocket_connected ? "Feed de mercado ativo" : "Feed fora do ar"}
           </Badge>
           <span className="mono dashboard__uptime">
-            uptime {formatUptime(runtime.uptime_seconds)}
+            ativo há {formatUptime(runtime.uptime_seconds)}
           </span>
         </div>
       </header>
+
+      {error && (
+        <div className="risk-banner risk-banner--halted" role="alert">
+          <span className="risk-banner__dot" />
+          <span className="risk-banner__text">
+            <strong>Sem conexão com a API.</strong> Os dados abaixo podem estar desatualizados.
+          </span>
+        </div>
+      )}
 
       <RiskStatusBanner riskStatus={riskStatus} />
 
       <section className="stat-grid">
         <StatCard
-          label="Equity"
+          label="Patrimônio"
           value={formatUsd(portfolio.equity)}
-          sublabel={`Balance ${formatUsd(portfolio.balance)}`}
+          sublabel={`Saldo ${formatUsd(portfolio.balance)}`}
         />
         <StatCard
-          label="Total PnL"
+          label="PnL total"
           value={formatUsd(portfolio.total_pnl, { signed: true })}
           tone={toneForValue(portfolio.total_pnl)}
-          sublabel={`Realized ${formatUsd(portfolio.realized_pnl, {
+          sublabel={`Realizado ${formatUsd(portfolio.realized_pnl, {
             signed: true,
           })}`}
         />
@@ -81,54 +89,51 @@ export function Dashboard() {
           label="Drawdown"
           value={formatPercent(portfolio.drawdown)}
           tone={portfolio.drawdown > 0 ? "warning" : "neutral"}
-          sublabel={`Exposure ${formatUsd(portfolio.exposure)}`}
+          sublabel={`Exposição ${formatUsd(portfolio.exposure)}`}
         />
         <StatCard
-          label="Win rate"
+          label="Taxa de acerto"
           value={formatPercent(metrics.winrate, { decimals: 1 })}
-          sublabel={`${metrics.winning_trades}W / ${metrics.losing_trades}L`}
+          sublabel={`${metrics.winning_trades} ganhos / ${metrics.losing_trades} perdas`}
         />
         <StatCard
-          label="Open positions"
+          label="Posições abertas"
           value={portfolio.open_positions}
           sublabel={`${active(runtime.active_symbols)}`}
         />
         <StatCard
-          label="Expectancy"
+          label="Expectativa"
           value={formatUsd(metrics.expectancy, { signed: true })}
           tone={toneForValue(metrics.expectancy)}
-          sublabel={`${metrics.total_trades} trades total`}
+          sublabel={`${metrics.total_trades} trades no total`}
         />
       </section>
 
       <section className="dashboard__grid">
         <Panel
-          eyebrow="Positions"
-          title="Open trades"
+          title="Trades abertos"
           className="dashboard__span-2"
         >
           <TradesTable trades={open_trades} variant="open" />
         </Panel>
 
-        <Panel eyebrow="Pipeline" title="Signal activity">
+        <Panel title="Atividade de sinais">
           <EventLog runtime={runtime} />
         </Panel>
 
         <Panel
-          eyebrow="History"
-          title="Recent closed trades"
+          title="Trades fechados recentes"
           className="dashboard__span-2"
         >
           <TradesTable trades={recent_closed_trades} variant="closed" />
         </Panel>
 
-        <Panel eyebrow="Performance" title="PnL by trade">
+        <Panel title="PnL por trade">
           <PnlChart trades={recent_closed_trades} />
         </Panel>
 
         <Panel
-          eyebrow="Strategy quality"
-          title="Risk-adjusted performance"
+          title="Desempenho ajustado ao risco"
           className="dashboard__span-3"
         >
           <AdvancedMetricsPanel metrics={advancedMetrics} />
@@ -139,6 +144,6 @@ export function Dashboard() {
 }
 
 function active(symbols) {
-  if (!symbols || symbols.length === 0) return "No active symbols";
+  if (!symbols || symbols.length === 0) return "Nenhum par ativo";
   return symbols.join(" · ");
 }

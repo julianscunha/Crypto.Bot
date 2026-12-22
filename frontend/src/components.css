@@ -68,14 +68,6 @@
   gap: 12px;
 }
 
-.dashboard__eyebrow {
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-tertiary);
-  font-weight: 600;
-}
-
 .dashboard__title {
   font-size: 22px;
   font-weight: 600;
@@ -221,7 +213,6 @@
 
 .risk-banner--halted .risk-banner__dot {
   background: var(--signal-negative);
-  box-shadow: 0 0 8px var(--signal-negative);
 }
 
 /* =====================================================
@@ -261,15 +252,6 @@
   align-items: center;
   padding: 14px 18px;
   border-bottom: 1px solid var(--hairline);
-}
-
-.panel__eyebrow {
-  display: block;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--text-tertiary);
-  margin-bottom: 2px;
 }
 
 .panel__title {
@@ -333,7 +315,7 @@
 
 .table th {
   text-align: left;
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text-tertiary);
@@ -412,7 +394,7 @@
 }
 
 .event-log__group-title {
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.1em;
   font-weight: 700;
   margin-bottom: 4px;
@@ -444,7 +426,6 @@
 .reason-row__label {
   flex: 1;
   color: var(--text-secondary);
-  text-transform: lowercase;
 }
 
 .reason-row__count {
@@ -539,23 +520,19 @@
   margin: 0;
 }
 
-.modal-overlay {
-  position: fixed;
-  inset: 0;
+.modal::backdrop {
   background: rgba(0, 0, 0, 0.6);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 100;
 }
 
 .modal {
+  margin: auto;
+  color: var(--text-primary);
   background: var(--bg-panel-raised);
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius);
   padding: 24px;
   max-width: 420px;
-  width: 90%;
+  width: calc(100% - 32px);
 }
 
 .modal__title {
@@ -752,20 +729,20 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: transparent;
   border-radius: 50%;
-  border: 1px solid var(--text-tertiary);
-  font-size: 9px;
+  border: 1px solid var(--hairline-strong);
+  font-size: 11px;
   color: var(--text-tertiary);
   cursor: help;
   flex-shrink: 0;
-  opacity: 0.6;
-  transition: opacity 0.15s;
 }
 
 .param-field__hint-icon:hover {
-  opacity: 1;
+  color: var(--text-primary);
 }
 
 /* Tooltip hint — aparece acima do label, nunca sobre o campo */
@@ -809,7 +786,6 @@ select.input {
 .field__hint--muted {
   font-size: 0.72rem;
   color: var(--text-tertiary);
-  opacity: 0.7;
 }
 
 .mode-row__option--danger.mode-row__option--active {
@@ -825,29 +801,6 @@ select.input {
 /* =====================================================
    TOOLS PAGE
    ===================================================== */
-
-.tools-toast {
-  position: fixed;
-  bottom: 1.5rem;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--bg-panel-raised);
-  border: 1px solid color-mix(in srgb, var(--signal-warning) 50%, transparent);
-  border-radius: var(--radius);
-  padding: 0.45rem 1rem;
-  font-size: 0.78rem;
-  color: var(--signal-warning);
-  white-space: nowrap;
-  z-index: 200;
-  box-shadow: 0 4px 16px rgba(0,0,0,0.5);
-  animation: toast-in 0.2s ease;
-  pointer-events: none;
-}
-
-@keyframes toast-in {
-  from { opacity: 0; transform: translateX(-50%) translateY(6px); }
-  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
-}
 
 .job-status {
   display: flex;
@@ -1006,8 +959,7 @@ select.input {
 }
 
 .pair-btn__quote {
-  font-size: 0.65rem;
-  opacity: 0.6;
+  font-size: 0.7rem;
 }
 
 .pairs-summary {
@@ -1071,7 +1023,7 @@ select.input {
 .params-save-bar {
   position: fixed;
   bottom: 0;
-  left: 160px; /* largura da sidebar */
+  left: 220px; /* largura da sidebar */
   right: 0;
   background: rgba(16, 21, 29, 0.95);
   border-top: 1px solid var(--hairline);
@@ -1113,7 +1065,6 @@ select.input {
 .field__hint--info {
   font-size: 0.72rem;
   color: var(--signal-positive);
-  opacity: 0.8;
   margin-top: 2px;
   display: block;
 }
@@ -1208,16 +1159,14 @@ select.input {
 }
 
 .tool-est-meta {
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   color: var(--text-tertiary);
   margin: -0.45rem 0 0.75rem;
-  opacity: 0.9;
 }
 
 .days-btn__est {
   display: block;
-  font-size: 0.62rem;
-  opacity: 0.65;
+  font-size: 0.7rem;
   margin-top: 1px;
   font-weight: 400;
 }
@@ -1422,4 +1371,65 @@ select.input {
     padding-left: 0;
     padding-top: 1rem;
   }
+}
+
+.section-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.section-nav a {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.section-nav a:hover {
+  border-color: var(--hairline-strong);
+  color: var(--text-primary);
+}
+
+.settings__grid .panel {
+  scroll-margin-top: 16px;
+}
+
+.table,
+.stat-card__value {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 860px) {
+  .params-save-bar {
+    left: 0;
+    padding: 0.75rem 1rem;
+  }
+
+  .params-save-bar__inner {
+    flex-wrap: wrap;
+  }
+
+  .settings__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings__grid .dashboard__span-2 {
+    grid-column: auto;
+  }
+
+  .days-selector,
+  .history-item__header {
+    flex-wrap: wrap;
+  }
+}
+
+.param-field .field__hint--error {
+  display: block;
+  margin-top: 4px;
 }

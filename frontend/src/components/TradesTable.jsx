@@ -1,4 +1,5 @@
 import { Badge } from "./Badge";
+import { reasonLabel } from "../lib/labels";
 import {
   formatUsd,
   formatPrice,
@@ -12,8 +13,8 @@ export function TradesTable({ trades, variant }) {
     return (
       <div className="empty-state">
         {variant === "open"
-          ? "No open positions. The bot is watching the market."
-          : "No closed trades yet."}
+          ? "Nenhuma posição aberta. O robô está observando o mercado."
+          : "Nenhum trade fechado ainda."}
       </div>
     );
   }
@@ -23,15 +24,15 @@ export function TradesTable({ trades, variant }) {
       <table className="table">
         <thead>
           <tr>
-            <th>Symbol</th>
-            <th>Side</th>
-            <th>Entry</th>
-            <th>{variant === "open" ? "Current" : "Exit"}</th>
-            <th>Qty</th>
+            <th>Par</th>
+            <th>Lado</th>
+            <th>Entrada</th>
+            <th>{variant === "open" ? "Atual" : "Saída"}</th>
+            <th>Qtd</th>
             <th>PnL</th>
-            {variant === "open" && <th>Stop / Target</th>}
-            {variant === "closed" && <th>Reason</th>}
-            <th>{variant === "open" ? "Opened" : "Closed"}</th>
+            {variant === "open" && <th>Stop / Alvo</th>}
+            {variant === "closed" && <th>Motivo</th>}
+            <th>{variant === "open" ? "Aberto" : "Fechado"}</th>
           </tr>
         </thead>
         <tbody>
@@ -44,7 +45,7 @@ export function TradesTable({ trades, variant }) {
                 <td className="table__symbol">{trade.symbol}</td>
                 <td>
                   <Badge tone={trade.action === "BUY" ? "positive" : "negative"}>
-                    {trade.action}
+                    {trade.action === "BUY" ? "Compra" : "Venda"}
                   </Badge>
                 </td>
                 <td className="mono">{formatPrice(trade.entry_price)}</td>
@@ -72,7 +73,7 @@ export function TradesTable({ trades, variant }) {
                 {variant === "closed" && (
                   <td>
                     <span className="table__reason">
-                      {trade.exit_reason || "—"}
+                      {trade.exit_reason ? reasonLabel(trade.exit_reason) : "—"}
                     </span>
                   </td>
                 )}

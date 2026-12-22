@@ -22,13 +22,13 @@ async function request(path, options = {}) {
     });
   } catch {
     throw new ApiError(
-      "Could not reach the API. Is it running?",
+      "Não foi possível conectar à API. Ela está rodando?",
       0,
     );
   }
 
   if (!response.ok) {
-    let detail = `Request failed (${response.status})`;
+    let detail = `Falha na requisição (${response.status})`;
 
     try {
       const body = await response.json();

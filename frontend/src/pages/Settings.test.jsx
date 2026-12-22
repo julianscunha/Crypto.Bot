@@ -125,11 +125,11 @@ describe("Settings", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByText("Pares monitorados e mercado"),
+        screen.getByRole("heading", { name: "Pares monitorados e mercado" }),
       ).toBeInTheDocument(),
     );
 
-    expect(screen.getByText("Gestão de risco")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Gestão de risco" })).toBeInTheDocument();
 
     // Mode/credentials panels moved to the Operação page -- Settings
     // no longer renders them.
@@ -151,7 +151,7 @@ describe("Settings", () => {
     render(<Settings />);
 
     await waitFor(() =>
-      expect(screen.getByText("Gestão de risco")).toBeInTheDocument(),
+      expect(screen.getByRole("heading", { name: "Gestão de risco" })).toBeInTheDocument(),
     );
 
     const riskInput = screen.getByLabelText(/Risco por trade/i);
@@ -199,7 +199,7 @@ describe("Settings", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByText("Pares monitorados e mercado"),
+        screen.getByRole("heading", { name: "Pares monitorados e mercado" }),
       ).toBeInTheDocument(),
     );
 
