@@ -77,6 +77,11 @@ def write_bootstrap_log(
 
 def install_requirements():
 
+    log(
+        "SYSTEM",
+        "Conferindo dependências (pode demorar na primeira vez)..."
+    )
+
     try:
 
         result = subprocess.run(
@@ -116,10 +121,7 @@ def install_requirements():
 
             log(
                 "SYSTEM",
-                status_line(
-                    "Dependencies",
-                    "FAILED"
-                ),
+                "Falha ao instalar dependências. Detalhes em logs/bootstrap.log.",
                 "ERROR"
             )
 
@@ -131,10 +133,7 @@ def install_requirements():
 
         log(
             "SYSTEM",
-            status_line(
-                "Dependencies",
-                "OK"
-            ),
+            "Dependências em dia.",
             "SUCCESS"
         )
 
@@ -152,10 +151,7 @@ def install_requirements():
 
         log(
             "SYSTEM",
-            status_line(
-                "Dependencies",
-                "FAILED"
-            ),
+            "Falha ao instalar dependências. Detalhes em logs/bootstrap.log.",
             "ERROR"
         )
 

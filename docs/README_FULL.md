@@ -598,8 +598,6 @@ scripts/bootstrap/launcher.py
 Sequência de boot:
 
 ```text
-cleanup_old_processes()      -- scripts/bootstrap/process_manager.py
-        ↓
 validate_environment()       -- scripts/bootstrap/validate.py
         ↓
 install_requirements()       -- scripts/bootstrap/bootstrap.py
@@ -620,7 +618,7 @@ Verificações realizadas:
 | Frontend    | Não (warn)  | `frontend/` existe                                      |
 
 `Frontend` e `VirtualEnv` são apenas informativos — sua ausência
-loga um `WARNING` mas nunca falha `validate_environment()` nem
+loga um aviso mas nunca falha `validate_environment()` nem
 bloqueia o startup. Isso importa independentemente do estado do
 frontend num checkout específico: `start_fullstack()` nunca pode
 depender obrigatoriamente da existência de `frontend/`.

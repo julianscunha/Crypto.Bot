@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 
+import asyncio
 import subprocess
 import sys
 import shutil
@@ -33,10 +34,6 @@ from scripts.bootstrap.bootstrap import (
     install_requirements
 )
 
-from scripts.bootstrap.process_manager import (
-    cleanup_old_processes
-)
-
 # =====================================================
 # ROOT
 # =====================================================
@@ -63,6 +60,29 @@ def status_line(
     )
 
 # =====================================================
+# SALDO
+# =====================================================
+
+def _live_balance_label():
+
+    # em modo live o account_balance do .env não vale: pergunta à exchange
+    try:
+
+        from core.services.startup_balance_service import build_startup_balance_report
+
+        report = asyncio.run(build_startup_balance_report())
+
+        if report.get("from_exchange"):
+
+            return f"${report['current_balance']:,.2f} (na exchange)"
+
+    except Exception:
+
+        pass
+
+    return "indisponível (confira as chaves no painel)"
+
+# =====================================================
 # MENU
 # =====================================================
 
@@ -82,24 +102,29 @@ def show_menu():
     symbols = " | ".join(settings.SYMBOLS)
     tf      = settings.KLINE_INTERVAL
 
+    if mode == "LIVE":
+        balance_label = _live_balance_label()
+    else:
+        balance_label = f"${balance} (simulado)"
+
     print_section("CONFIGURAÇÃO ATIVA")
     print(f"  Modo .............. {mode_label}")
     print(f"  Pares ............. {symbols}")
     print(f"  Timeframe ......... {tf}")
-    print(f"  Saldo ............. ${balance}")
+    print(f"  Saldo ............. {balance_label}")
     print(f"  Risco/trade ....... {risk}%")
     print(f"  Risco/retorno min . {rr_min}")
     print(f"  Máx. posições ..... {max_pos}")
     print()
 
-    print_section("RUNTIME MENU")
-    print("[1] Runner       → inicia o bot de trading")
-    print("[2] Optimizer    → calibra TP/SL com dados reais da Binance")
+    print_section("O QUE VOCÊ QUER ABRIR?")
+    print("[1] Bot          → só o robô, no terminal")
+    print("[2] Otimizador   → calibra TP/SL com dados reais da Binance")
     print("[3] Backtest     → valida estratégia sobre histórico")
-    print("[4] Frontend     → painel web (http://localhost:5173)")
-    print("[5] Full Stack   → API + Frontend (bot inicia pela web)")
+    print("[4] Painel       → só a tela (precisa da API rodando)")
+    print("[5] Tudo         → API + painel; o bot inicia pela web (recomendado)")
     print()
-    print("[0] Exit")
+    print("[0] Sair")
     print()
 
 # =====================================================
@@ -178,10 +203,7 @@ def run_process(
 
         log(
             "SYSTEM",
-            status_line(
-                "Shutdown",
-                "OK"
-            ),
+            "Encerrado.",
             "SUCCESS"
         )
 
@@ -562,10 +584,7 @@ def start_fullstack():
 
         log(
             "SYSTEM",
-            status_line(
-                "Shutdown",
-                "OK"
-            ),
+            "Encerrado.",
             "SUCCESS"
         )
 
@@ -589,8 +608,6 @@ def start_fullstack():
 
 def main():
 
-    cleanup_old_processes()
-
     if not validate_environment():
 
         return
@@ -606,7 +623,7 @@ def main():
         try:
 
             option = input(
-                "Select mode: "
+                "Opção: "
             )
 
         except KeyboardInterrupt:
@@ -615,10 +632,7 @@ def main():
 
             log(
                 "SYSTEM",
-                status_line(
-                    "Shutdown",
-                    "OK"
-                ),
+                "Encerrado.",
                 "SUCCESS"
             )
 
@@ -682,10 +696,7 @@ def main():
 
             log(
                 "SYSTEM",
-                status_line(
-                    "Shutdown",
-                    "OK"
-                ),
+                "Encerrado.",
                 "SUCCESS"
             )
 
@@ -699,10 +710,7 @@ def main():
 
             log(
                 "SYSTEM",
-                status_line(
-                    "Invalid Option",
-                    "WARNING"
-                ),
+                "Opção inválida. Digite um número de 0 a 5.",
                 "WARNING"
             )
 

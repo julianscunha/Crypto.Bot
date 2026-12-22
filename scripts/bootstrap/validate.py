@@ -72,23 +72,11 @@ def validate_python():
 
     if success:
 
-        log(
-            "SYSTEM",
-            status_line(
-                "Python",
-                "OK"
-            ),
-            "SUCCESS"
-        )
-
         return True
 
     log(
         "SYSTEM",
-        status_line(
-            "Python",
-            "FAILED"
-        ),
+        "Python 3.11 ou mais novo é necessário.",
         "ERROR"
     )
 
@@ -120,23 +108,11 @@ def validate_structure():
 
     if success:
 
-        log(
-            "SYSTEM",
-            status_line(
-                "Structure",
-                "OK"
-            ),
-            "SUCCESS"
-        )
-
         return True
 
     log(
         "SYSTEM",
-        status_line(
-            "Structure",
-            "FAILED"
-        ),
+        "Pastas do projeto não encontradas. Rode a partir da raiz do repositório.",
         "ERROR"
     )
 
@@ -160,23 +136,11 @@ def validate_files():
 
     if not missing_files:
 
-        log(
-            "SYSTEM",
-            status_line(
-                "Files",
-                "OK"
-            ),
-            "SUCCESS"
-        )
-
         return True
 
     log(
         "SYSTEM",
-        status_line(
-            "Files",
-            "FAILED"
-        ),
+        f"Arquivo ausente: {', '.join(missing_files)}. Para o .env, copie o .env.example.",
         "ERROR"
     )
 
@@ -194,23 +158,11 @@ def validate_venv():
 
     if venv_path.exists():
 
-        log(
-            "SYSTEM",
-            status_line(
-                "VirtualEnv",
-                "OK"
-            ),
-            "SUCCESS"
-        )
-
         return True
 
     log(
         "SYSTEM",
-        status_line(
-            "VirtualEnv",
-            "WARNING"
-        ),
+        "Sem .venv: as dependências serão instaladas no Python do sistema.",
         "WARNING"
     )
 
@@ -234,23 +186,11 @@ def validate_frontend():
 
     if frontend_path.exists():
 
-        log(
-            "SYSTEM",
-            status_line(
-                "Frontend",
-                "OK"
-            ),
-            "SUCCESS"
-        )
-
         return True
 
     log(
         "SYSTEM",
-        status_line(
-            "Frontend",
-            "NOT_BUILT_YET"
-        ),
+        "Pasta frontend/ não encontrada: o painel web não vai abrir.",
         "WARNING"
     )
 
@@ -283,10 +223,7 @@ def validate_environment():
 
         log(
             "SYSTEM",
-            status_line(
-                "Environment",
-                "OK"
-            ),
+            "Ambiente verificado.",
             "SUCCESS"
         )
 
@@ -294,10 +231,7 @@ def validate_environment():
 
     log(
         "SYSTEM",
-        status_line(
-            "Environment",
-            "FAILED"
-        ),
+        "Ambiente incompleto, veja os avisos acima.",
         "ERROR"
     )
 

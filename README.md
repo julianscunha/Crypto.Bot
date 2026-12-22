@@ -109,16 +109,33 @@ Ambos abrem o launcher interativo (`scripts/bootstrap/launcher.py`), que
 valida o ambiente, instala as dependências Python automaticamente e mostra:
 
 ```text
-[1] Runner       -> apps.trader.runner (paper/live trading)
-[2] Optimizer    -> backtest.optimizer.optimizer_engine
+[1] Bot          -> apps.trader.runner (paper/live trading)
+[2] Otimizador   -> backtest.optimizer.optimizer_engine
 [3] Backtest     -> backtest.runner
-[4] Frontend     -> npm run dev (frontend/)
-[5] Full Stack   -> API + Runner + Frontend
+[4] Painel       -> npm run dev (frontend/)
+[5] Tudo         -> API + painel (o bot inicia pela web)
 ```
 
-`Full Stack` sobe a API (`http://127.0.0.1:8000`), o Runner e o dashboard
-(`http://localhost:5173`) juntos, instalando `frontend/node_modules`
-automaticamente se ausente.
+A opção `Tudo` sobe a API (`http://127.0.0.1:8000`) e o painel
+(`http://localhost:5173`), instalando `frontend/node_modules` se faltar. O bot
+é iniciado pelo botão **Iniciar bot** do painel.
+
+### Sem o launcher
+
+O launcher é opcional. Para subir direto, a partir da raiz do projeto:
+
+```bash
+pip install -r scripts/bootstrap/requirements.txt
+
+# terminal 1: API
+python -m uvicorn apps.api.main:app --host 127.0.0.1 --port 8000
+
+# terminal 2: painel (http://localhost:5173)
+cd frontend && npm install && npm run dev
+```
+
+O painel inicia o bot. Para rodá-lo direto no terminal, sem painel:
+`python -m apps.trader.runner`.
 
 ---
 

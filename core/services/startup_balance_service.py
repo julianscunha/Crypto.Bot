@@ -83,12 +83,15 @@ async def build_startup_balance_report() -> dict:
     current_balance = _float(settings.get("account_balance", 0.0))
     source = "paper"
     error = None
+    # True só quando current_balance veio da exchange, não do .env
+    from_exchange = False
 
     if mode == "live":
         try:
             live_balance, source, error = await _fetch_live_balance_and_source()
             if live_balance is not None:
                 current_balance = live_balance
+                from_exchange = True
         except Exception as exc:
             error = str(exc)
 
@@ -205,6 +208,7 @@ async def build_startup_balance_report() -> dict:
         "allowed": allowed,
         "current_balance": round(current_balance, 2),
         "source": source,
+        "from_exchange": from_exchange,
         "symbols": symbol_rows,
         "required_balance_single_trade": round(required_single_trade, 2),
         "required_balance_max_positions": round(required_max_positions, 2),
