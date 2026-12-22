@@ -24,7 +24,21 @@ from core.services.market_regime_service import (
     market_regime_service
 )
 
+from core.services.alert_service import (
+    send_alert
+)
+
+from core.services.startup_reconciler import (
+    has_untracked_sell,
+    sold_since_open
+)
+
+from core.state.market_state import (
+    market_state
+)
+
 from core.services.binance_trading_client import (
+    AMBIGUOUS_ORDER_CODES,
     BinanceTradingClient,
     BinanceTradingError,
     oco_sold_quantity,
@@ -68,6 +82,14 @@ class PositionManagerAgent:
         self.market_regime = (
             market_regime_service
         )
+
+        # shortcut: em memória; após restart a reconciliação alerta OCO
+        # parcial em vez de vender. Persistir se SELL parcial for comum.
+        # trade.id -> quantidade já vendida fora da OCO atual
+        self._sold_elsewhere: dict[int, float] = {}
+
+        # trade.id cuja venda ficou em estado desconhecido: não revender
+        self._unknown_sell: set[int] = set()
 
         self.bus.subscribe(
             self
@@ -217,6 +239,11 @@ class PositionManagerAgent:
             market_price
         )
 
+        # fechamento de emergência na troca da OCO: não agir de novo
+        if managed_trade.status == "CLOSED":
+
+            return
+
         # =================================================
         # DYNAMIC TAKE PROFIT
         # =================================================
@@ -225,6 +252,10 @@ class PositionManagerAgent:
             managed_trade,
             market_price
         )
+
+        if managed_trade.status == "CLOSED":
+
+            return
 
         # =================================================
         # TRAILING STOP
@@ -801,14 +832,27 @@ class PositionManagerAgent:
         # mirrors: a real, unprotected position is worse than any
         # other failure this code can produce.
 
-        client = (
-            self._get_live_client()
-        )
+        live = settings.MODE.strip().lower() == "live"
 
-        if (
-            client is not None
-            and trade.order_list_id is not None
-        ):
+        exit_pnl = trade.unrealized_pnl
+
+        if live and trade.order_list_id is not None:
+
+            client = (
+                self._get_live_client()
+            )
+
+            if client is None:
+
+                await self._alert(
+                    trade,
+                    (
+                        f"{reason} SEM CLIENTE LIVE symbol={trade.symbol} -- "
+                        "posição real continua aberta"
+                    )
+                )
+
+                return
 
             closed_for_real = (
 
@@ -818,7 +862,9 @@ class PositionManagerAgent:
 
                     trade=trade,
 
-                    reason=reason
+                    reason=reason,
+
+                    market_price=exit_price
                 )
             )
 
@@ -831,9 +877,44 @@ class PositionManagerAgent:
                 # next candle's on_message will simply try again.
                 return
 
+        elif not live:
+
+            exit_price = (
+                self.lifecycle
+                .apply_exit_slippage(exit_price)
+            )
+
+            exit_pnl = (
+                self.lifecycle
+                .calculate_unrealized_pnl(
+
+                    entry_price=trade.entry_price,
+
+                    current_price=exit_price,
+
+                    quantity=trade.quantity
+                )
+            )
+
         # =================================================
         # LOCAL RECORD
         # =================================================
+
+        self._record_close(trade, exit_price, exit_pnl, reason)
+
+        log(
+            "POSITION",
+            f"{reason} pnl={round(exit_pnl, 2)}",
+            log_level
+        )
+
+    def _record_close(
+        self,
+        trade,
+        exit_price: float,
+        pnl: float,
+        reason: str
+    ):
 
         self.positions.close_trade(
 
@@ -841,286 +922,290 @@ class PositionManagerAgent:
 
             exit_price=exit_price,
 
-            pnl=trade.unrealized_pnl,
+            pnl=pnl,
 
             reason=reason
         )
 
-        log(
-            "POSITION",
-            f"{reason} pnl={pnl}",
-            log_level
+        trade.status = "CLOSED"
+
+        self._sold_elsewhere.pop(trade.id, None)
+
+        market_state.register_closed_position()
+
+    async def _alert(
+        self,
+        trade,
+        message: str
+    ):
+
+        log("POSITION", message, "CRITICAL")
+
+        await send_alert(
+            "CRITICAL",
+            message,
+            symbol=trade.symbol,
+            trade_id=trade.id
         )
 
     # =====================================================
     # LIVE EXIT
     # =====================================================
     #
-    # Dispatches to the right real-exchange action depending on
-    # exit reason, then reports back whether the real position is
-    # now actually closed -- _close_position only writes the local
-    # CLOSED record when this returns True.
+    # Returns True only when the real position is confirmed closed --
+    # _close_position only writes the local CLOSED record then.
 
     async def _close_live_position(
         self,
         client,
         trade,
-        reason: str
+        reason: str,
+        market_price: float
     ) -> bool:
 
+        # no resting order covers a trailing stop
         if reason == "TRAILING_STOP":
 
-            return (
+            return await self._cancel_oco_and_sell(client, trade)
 
-                await self._close_via_trailing_stop(
-                    client=client,
-                    trade=trade
-                )
-            )
-
-        # STOP_LOSS / TAKE_PROFIT: the OCO already resting on
-        # Binance should cover this -- confirm it actually filled
-        # rather than assuming it did just because the local price
-        # feed crossed the threshold this candle. The OCO and this
-        # agent's local price feed each react to ticks
-        # independently; this candle's local close crossing
-        # stop_loss/take_profit does not guarantee Binance's own
-        # order book already triggered the matching leg.
-        return (
-
-            await self._confirm_oco_filled(
-                client=client,
-                trade=trade
-            )
-        )
-
-    # =====================================================
-    # CONFIRM OCO FILLED (STOP_LOSS / TAKE_PROFIT)
-    # =====================================================
-
-    async def _confirm_oco_filled(
-        self,
-        client,
-        trade
-    ) -> bool:
-
+        # STOP_LOSS / TAKE_PROFIT: the local price crossing the level
+        # does not mean Binance's leg filled -- confirm it.
         try:
 
-            status = (
-
-                await client.get_order_list_status(
-
-                    symbol=trade.symbol,
-
-                    order_list_id=int(
-                        trade.order_list_id
-                    )
-                )
+            status = await client.get_order_list_status(
+                symbol=trade.symbol,
+                order_list_id=int(trade.order_list_id)
             )
+
+            if status.get("listOrderStatus") == "ALL_DONE":
+
+                sold = await oco_sold_quantity(client, trade.symbol, status)
+
+                return await self._sell_remainder(client, trade, sold)
 
         except BinanceTradingError as error:
 
-            log(
-                "POSITION",
+            await self._alert(
+                trade,
                 (
                     "LIVE OCO STATUS CHECK FAILED "
                     f"symbol={trade.symbol} "
                     f"order_list_id={trade.order_list_id} {error} -- "
                     "will retry on next candle"
-                ),
-                "WARNING"
+                )
             )
 
             return False
 
-        if await self._oco_filled(client, trade, status):
+        # preço abaixo do limit da perna de stop e a OCO ainda de pé:
+        # o mercado passou do limit, só uma ordem a mercado sai
+        if (
+            reason == "STOP_LOSS"
+            and market_price < trade.stop_loss * 0.999
+        ):
 
-            return True
+            await self._alert(
+                trade,
+                (
+                    f"STOP NÃO EXECUTADO symbol={trade.symbol} "
+                    f"price={market_price} stop={trade.stop_loss} -- "
+                    "fechando a mercado"
+                )
+            )
 
-        # EXECUTING (still resting) or any other non-terminal value
-        # -- the real OCO has not finished yet, so the local price
-        # feed crossing the threshold this candle was either early
-        # or the order hasn't been matched yet. Never close locally
-        # ahead of the exchange's own confirmation.
+            return await self._cancel_oco_and_sell(client, trade)
+
         return False
 
-    # =====================================================
-    # CLOSE VIA TRAILING STOP (NO RESTING ORDER COVERS THIS)
-    # =====================================================
-    #
-    # A trailing stop exit has no corresponding order sitting on
-    # Binance -- the OCO only covers the original fixed
-    # stop_loss/take_profit. Closing for real here means: cancel
-    # that OCO (since a single quantity can't be sold twice), then
-    # place a real MARKET SELL for the same quantity. If the OCO
-    # cancel fails because it already filled in the meantime (a
-    # real race between this agent's price feed and Binance's own
-    # matching engine), that's actually a success case -- the
-    # position is already closed for real, just not via the
-    # trailing stop path.
-
-    async def _close_via_trailing_stop(
+    async def _cancel_oco(
         self,
         client,
         trade
-    ) -> bool:
+    ):
+
+        """
+        (cancelled_now, sold_by_oco). sold_by_oco None = the OCO may
+        still be resting, nothing safe to do this candle.
+        """
 
         try:
 
-            await client.cancel_order_list(
-
+            response = await client.cancel_order_list(
                 symbol=trade.symbol,
+                order_list_id=int(trade.order_list_id)
+            )
 
-                order_list_id=int(
-                    trade.order_list_id
-                )
+            return True, sum(
+                float(report.get("executedQty", 0))
+                for report in response.get("orderReports", [])
             )
 
         except BinanceTradingError as error:
 
-            already_resolved = (
+            try:
 
-                await self._oco_already_resolved(
-                    client=client,
-                    trade=trade
-                )
-            )
-
-            if already_resolved:
-
-                # the OCO beat the trailing stop to closing this
-                # position -- nothing left to sell, the real
-                # position is already closed
-                log(
-                    "POSITION",
-                    (
-                        "TRAILING_STOP RACE: OCO ALREADY RESOLVED "
-                        f"symbol={trade.symbol} "
-                        f"order_list_id={trade.order_list_id} -- "
-                        "treating as closed, no market sell needed"
-                    ),
-                    "WARNING"
+                status = await client.get_order_list_status(
+                    symbol=trade.symbol,
+                    order_list_id=int(trade.order_list_id)
                 )
 
-                return True
+                if status.get("listOrderStatus") == "ALL_DONE":
 
-            log(
-                "POSITION",
+                    return False, await oco_sold_quantity(
+                        client, trade.symbol, status
+                    )
+
+            except BinanceTradingError:
+
+                pass
+
+            await self._alert(
+                trade,
                 (
                     "LIVE OCO CANCEL FAILED "
                     f"symbol={trade.symbol} "
                     f"order_list_id={trade.order_list_id} {error} -- "
                     "will retry on next candle"
-                ),
-                "ERROR"
+                )
             )
 
-            return False
+            return False, None
 
-        # =================================================
-        # REAL MARKET SELL
-        # =================================================
-        #
-        # The OCO is canceled -- the position is now genuinely
-        # unprotected on the exchange until this sell lands, exactly
-        # the same risk window execution_router.py's
-        # _handle_unprotected_position already accepts for a failed
-        # entry OCO. There is no safer alternative: leaving the
-        # position open is strictly worse than a brief gap with no
-        # resting order.
-
-        try:
-
-            await client.place_market_order(
-
-                symbol=trade.symbol,
-
-                side="SELL",
-
-                quantity=trade.quantity
-            )
-
-            return True
-
-        except BinanceTradingError as error:
-
-            log(
-                "POSITION",
-                (
-                    "LIVE TRAILING STOP MARKET SELL FAILED -- "
-                    "POSITION UNPROTECTED "
-                    f"symbol={trade.symbol} "
-                    f"qty={trade.quantity} {error} -- "
-                    "MANUAL INTERVENTION REQUIRED IMMEDIATELY"
-                ),
-                "ERROR"
-            )
-
-            return False
-
-    # =====================================================
-    # OCO ALREADY RESOLVED (RACE CHECK)
-    # =====================================================
-
-    async def _oco_already_resolved(
+    async def _cancel_oco_and_sell(
         self,
         client,
         trade
     ) -> bool:
 
+        # antes de cancelar: se a venda seria bloqueada, a OCO tem que ficar
+        if not await self._may_sell(client, trade):
+
+            return False
+
+        _, sold = await self._cancel_oco(client, trade)
+
+        if sold is None:
+
+            return False
+
+        return await self._sell_remainder(client, trade, sold)
+
+    async def _may_sell(
+        self,
+        client,
+        trade,
+        explained: float | None = None
+    ) -> bool:
+
         try:
 
-            status = (
+            if await has_untracked_sell(
+                client,
+                trade.symbol,
+                self.positions.get_open_trades(user_id=trade.user_id)
+            ):
+                raise RuntimeError("há ordem de venda não rastreada em aberto")
 
-                await client.get_order_list_status(
+            # venda que o bot não contou (restart, venda manual): não repetir
+            if (
+                explained is not None
+                and await sold_since_open(client, trade)
+                > explained + trade.quantity * 0.001
+            ):
+                raise RuntimeError("há venda deste par que o bot não registrou")
 
-                    symbol=trade.symbol,
+        except Exception as error:
 
-                    order_list_id=int(
-                        trade.order_list_id
-                    )
-                )
+            await self._alert(
+                trade,
+                f"LIVE SELL BLOQUEADO symbol={trade.symbol} {error} -- "
+                "MANUAL INTERVENTION REQUIRED"
             )
 
-        except BinanceTradingError:
-
             return False
 
-        return await self._oco_filled(client, trade, status)
+        return True
 
-    async def _oco_filled(self, client, trade, status) -> bool:
+    def _remaining(
+        self,
+        trade,
+        sold_by_oco: float
+    ) -> float:
 
-        if status.get("listOrderStatus") != "ALL_DONE":
-
-            return False
-
-        try:
-            sold = await oco_sold_quantity(client, trade.symbol, status)
-
-        except BinanceTradingError as error:
-            log(
-                "POSITION",
-                f"LIVE OCO LEG CHECK FAILED symbol={trade.symbol} {error}",
-                "WARNING"
-            )
-            return False
+        remaining = (
+            trade.quantity
+            - sold_by_oco
+            - self._sold_elsewhere.get(trade.id, 0.0)
+        )
 
         # tolerância só para o arredondamento ao step size
-        if sold >= trade.quantity * 0.999:
+        return remaining if remaining > trade.quantity * 0.001 else 0.0
+
+    async def _sell_remainder(
+        self,
+        client,
+        trade,
+        sold_by_oco: float
+    ) -> bool:
+
+        remaining = self._remaining(trade, sold_by_oco)
+
+        if not remaining:
 
             return True
 
-        log(
-            "POSITION",
-            (
-                "LIVE OCO ENDED WITHOUT SELLING THE POSITION "
-                f"symbol={trade.symbol} sold={sold} qty={trade.quantity} -- "
-                "MANUAL INTERVENTION REQUIRED IMMEDIATELY"
-            ),
-            "CRITICAL"
-        )
+        if trade.id in self._unknown_sell:
 
-        return False
+            await self._alert(
+                trade,
+                f"LIVE SELL PENDENTE symbol={trade.symbol} -- resultado "
+                "desconhecido, confira na Binance"
+            )
+
+            return False
+
+        context = f"symbol={trade.symbol} qty={remaining}"
+
+        explained = sold_by_oco + self._sold_elsewhere.get(trade.id, 0.0)
+
+        if not await self._may_sell(client, trade, explained):
+
+            return False
+
+        try:
+
+            await client.place_market_order(
+                symbol=trade.symbol,
+                side="SELL",
+                quantity=remaining
+            )
+
+            return True
+
+        except Exception as error:
+
+            executed = getattr(error, "executed_qty", None)
+
+            if executed is not None:
+
+                self._sold_elsewhere[trade.id] = (
+                    self._sold_elsewhere.get(trade.id, 0.0) + executed
+                )
+
+            elif (
+                not isinstance(error, BinanceTradingError)
+                or error.binance_code in AMBIGUOUS_ORDER_CODES
+            ):
+
+                self._unknown_sell.add(trade.id)
+
+            await self._alert(
+                trade,
+                f"LIVE MARKET SELL FAILED -- POSITION UNPROTECTED {context} "
+                f"{error} -- MANUAL INTERVENTION REQUIRED IMMEDIATELY"
+            )
+
+            return False
 
     # =====================================================
     # REPLACE OCO (BREAKEVEN / DYNAMIC TAKE PROFIT)
@@ -1177,145 +1262,101 @@ class PositionManagerAgent:
             )
             return None
 
-        try:
+        cancelled, sold = await self._cancel_oco(client, trade)
 
-            await client.cancel_order_list(
+        if sold is None:
 
-                symbol=trade.symbol,
+            return None
 
-                order_list_id=int(
-                    trade.order_list_id
-                )
-            )
+        if not self._remaining(trade, sold):
 
-        except BinanceTradingError as error:
-
-            already_resolved = (
-
-                await self._oco_already_resolved(
-                    client=client,
-                    trade=trade
-                )
-            )
-
-            if already_resolved:
-
-                log(
-                    "POSITION",
-                    (
-                        f"{context} SKIPPED: OCO ALREADY RESOLVED "
-                        f"symbol={trade.symbol} "
-                        f"order_list_id={trade.order_list_id}"
-                    ),
-                    "WARNING"
-                )
-
-                return None
-
+            # a OCO já vendeu tudo: a saída normal registra o fechamento
             log(
                 "POSITION",
                 (
-                    f"{context} OCO CANCEL FAILED "
+                    f"{context} SKIPPED: OCO ALREADY RESOLVED "
                     f"symbol={trade.symbol} "
-                    f"order_list_id={trade.order_list_id} {error} -- "
-                    "stop/target unchanged, will retry next candle"
+                    f"order_list_id={trade.order_list_id}"
                 ),
-                "ERROR"
+                "WARNING"
             )
 
             return None
 
-        # =================================================
-        # NEW OCO
-        # =================================================
-
-        try:
-
-            oco_response = (
-
-                await client.place_oco_sell_order(
-
-                    symbol=trade.symbol,
-
-                    quantity=trade.quantity,
-
-                    take_profit_price=tp_str,
-
-                    stop_loss_price=sl_str,
-
-                    stop_loss_limit_price=sll_str
-                )
-            )
-
-        except Exception as error:
-
-            log(
-                "POSITION",
-                (
-                    f"{context} REPLACEMENT OCO FAILED -- "
-                    "POSITION UNPROTECTED "
-                    f"symbol={trade.symbol} {error} -- "
-                    "attempting immediate market close"
-                ),
-                "ERROR"
-            )
+        # OCO nova só se a antiga saiu agora e sem execução; parcial ou
+        # OCO que já tinha acabado sem vender = vender o resto
+        if cancelled and not sold:
 
             try:
 
-                await client.place_market_order(
+                oco_response = (
 
-                    symbol=trade.symbol,
+                    await client.place_oco_sell_order(
 
-                    side="SELL",
+                        symbol=trade.symbol,
 
-                    quantity=trade.quantity
+                        quantity=self._remaining(trade, 0.0),
+
+                        take_profit_price=tp_str,
+
+                        stop_loss_price=sl_str,
+
+                        stop_loss_limit_price=sll_str
+                    )
                 )
 
-                log(
-                    "POSITION",
+                new_order_list_id = (
+                    oco_response.get(
+                        "orderListId"
+                    )
+                )
+
+                if new_order_list_id is None:
+
+                    return None
+
+                return str(
+                    new_order_list_id
+                )
+
+            except Exception as error:
+
+                await self._alert(
+                    trade,
                     (
-                        f"{context} EMERGENCY CLOSE SUCCEEDED "
-                        f"symbol={trade.symbol} -- position closed "
-                        "at market after replacement OCO failure"
-                    ),
-                    "WARNING"
+                        f"{context} REPLACEMENT OCO FAILED -- "
+                        "POSITION UNPROTECTED "
+                        f"symbol={trade.symbol} {error} -- "
+                        "attempting immediate market close"
+                    )
                 )
 
-                self.positions.close_trade(
+        else:
 
-                    trade_id=trade.id,
-
-                    exit_price=trade.current_price,
-
-                    pnl=trade.unrealized_pnl,
-
-                    reason=f"{context}_EMERGENCY_CLOSE"
+            await self._alert(
+                trade,
+                (
+                    f"{context} OCO ENDED WITHOUT SELLING THE POSITION "
+                    f"symbol={trade.symbol} sold={sold} qty={trade.quantity}"
                 )
-
-            except Exception as sell_error:
-
-                log(
-                    "POSITION",
-                    (
-                        f"{context} EMERGENCY CLOSE ALSO FAILED -- "
-                        f"symbol={trade.symbol} {sell_error} -- "
-                        "MANUAL INTERVENTION REQUIRED IMMEDIATELY"
-                    ),
-                    "ERROR"
-                )
-
-            return None
-
-        new_order_list_id = (
-            oco_response.get(
-                "orderListId"
             )
-        )
 
-        if new_order_list_id is None:
+        if await self._sell_remainder(client, trade, sold):
 
-            return None
+            self._record_close(
+                trade,
+                trade.current_price,
+                trade.unrealized_pnl,
+                f"{context}_EMERGENCY_CLOSE"
+            )
 
-        return str(
-            new_order_list_id
-        )
+            log(
+                "POSITION",
+                (
+                    f"{context} EMERGENCY CLOSE SUCCEEDED "
+                    f"symbol={trade.symbol}"
+                ),
+                "WARNING"
+            )
+
+        return None

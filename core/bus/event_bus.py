@@ -2,6 +2,8 @@
 
 import inspect
 
+import traceback
+
 from collections import (
     defaultdict
 )
@@ -183,7 +185,10 @@ class EventBus:
 
                 log(
                     "EVENTBUS",
-                    str(error),
+                    (
+                        f"{type(error).__name__}: {error}\n"
+                        f"{traceback.format_exc()}"
+                    ),
                     "ERROR"
                 )
 

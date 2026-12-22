@@ -10,7 +10,7 @@ import json
 
 import os
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi.testclient import TestClient
 
@@ -353,13 +353,13 @@ class TestRiskStatusEndpoint:
 
     def test_reflects_a_real_daily_loss_breach(self, client):
 
-        from core.config.trading_config import TRADING_CONFIG
+        from core.config import settings_repository
 
-        account_balance = TRADING_CONFIG["account_balance"]
+        live = settings_repository.get_settings()
 
-        max_loss_percent = (
-            TRADING_CONFIG["max_daily_loss_percent"]
-        )
+        account_balance = live["account_balance"]
+
+        max_loss_percent = live["max_daily_loss_percent"]
 
         loss_amount = (
             account_balance
@@ -1385,3 +1385,106 @@ def test_klines_rejects_symbol_not_monitored():
         asyncio.run(market_klines("../account"))
 
     assert error.value.status_code == 404
+
+
+@pytest.mark.parametrize("live, expected", [
+    ({"mode": "paper", "binance_testnet": True}, "MAINNET"),
+    ({"mode": "live", "binance_testnet": True}, "TESTNET"),
+    ({"mode": "live", "binance_testnet": False}, "MAINNET"),
+])
+def test_klines_host_follows_live_settings(live, expected):
+
+    import asyncio
+
+    import apps.api.main as api_main
+
+    live = {**live, "symbols": "BTCUSDT"}
+
+    session = MagicMock()
+    session.__aenter__.return_value = session
+    session.get.side_effect = TimeoutError
+
+    with patch.object(
+        api_main.settings_repository, "get_settings", return_value=live
+    ), patch.object(
+        api_main.aiohttp, "ClientSession", return_value=session
+    ), patch.object(api_main, "TESTNET_BASE_URL", "TESTNET"), patch.object(
+        api_main, "MAINNET_BASE_URL", "MAINNET"
+    ):
+
+        with pytest.raises(api_main.HTTPException):
+            asyncio.run(api_main.market_klines("BTCUSDT"))
+
+    assert session.get.call_args.args[0].startswith(expected)
+
+
+def test_runtime_reports_disconnected_when_flush_is_stale(client):
+
+    from datetime import datetime, timedelta
+
+    from data.storage.database import SessionLocal
+    from data.storage.models import RuntimeState
+    from data.storage.repositories.runtime_state_repository import (
+        runtime_state_repository
+    )
+
+    runtime_state_repository.upsert({
+        "started_at": datetime.utcnow(),
+        "websocket_connected": True,
+    })
+
+    try:
+
+        assert client.get("/runtime").json()["websocket_connected"] is True
+
+        with SessionLocal() as session:
+            session.get(RuntimeState, 1).updated_at = (
+                datetime.utcnow() - timedelta(seconds=30)
+            )
+            session.commit()
+
+        assert client.get("/runtime").json()["websocket_connected"] is False
+
+    finally:
+
+        runtime_state_repository.reset()
+
+
+def test_portfolio_is_recomputed_from_trades_at_request_time(client):
+
+    from data.storage.repositories.portfolio_repository import (
+        portfolio_repository
+    )
+
+    portfolio_repository.create_snapshot(
+        user_id=DEFAULT_USER_ID, balance=100.0, equity=100.0,
+        realized_pnl=0.0, unrealized_pnl=0.0, total_pnl=0.0,
+        open_positions=0, closed_positions=0, exposure=0.0,
+        drawdown=0.0, initial_balance=100.0
+    )
+
+    trade = trades_repository.create_trade(
+        user_id=DEFAULT_USER_ID, symbol="BTCUSDT", action="BUY",
+        entry_price=100.0, quantity=1.0, stop_loss=95.0,
+        take_profit=110.0, trailing_stop=1.0
+    )
+
+    trades_repository.close_trade(
+        trade_id=trade.id, exit_price=110.0, pnl=10.0, reason="TAKE_PROFIT"
+    )
+
+    body = client.get("/portfolio").json()
+
+    assert (body["balance"], body["closed_positions"]) == (110.0, 1)
+
+
+def test_start_and_jobs_treat_managed_runner_as_running(client):
+
+    with patch.object(
+        api_main, "is_managed_runner_alive", return_value=True
+    ), patch.object(api_main, "start_runner") as start:
+
+        assert client.post("/runner/start").status_code == 409
+        assert client.post("/jobs/backtest").status_code == 409
+
+    start.assert_not_called()

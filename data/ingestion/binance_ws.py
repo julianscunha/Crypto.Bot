@@ -24,6 +24,10 @@ from core.state.market_state import (
     market_state
 )
 
+from data.storage.repositories.trades_repository import (
+    trades_repository
+)
+
 BINANCE_WS_URL = (
     "wss://stream.binance.com:9443/ws"
 )
@@ -41,10 +45,20 @@ class BinanceWS:
 
         self.user_id = user_id
 
-        self.symbols = [
+        # open trades outside SYMBOLS still need prices for stop/target;
+        # RiskAgent keeps rejecting new entries for them
+        self.symbols = list(dict.fromkeys(
             symbol.lower()
-            for symbol in settings.SYMBOLS
-        ]
+            for symbol in [
+                *settings.SYMBOLS,
+                *(
+                    trade.symbol
+                    for trade in trades_repository.get_open_trades(
+                        user_id=user_id
+                    )
+                )
+            ]
+        ))
 
         self.interval = (
             settings.KLINE_INTERVAL

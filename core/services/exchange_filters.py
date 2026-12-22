@@ -6,7 +6,8 @@ Cache de filtros de exchange por símbolo (LOT_SIZE, PRICE_FILTER).
 Carregado no startup do runner em modo LIVE e consultado pelo
 RiskAgent e BinanceTradingClient para formatar quantity e preços.
 
-Em modo PAPER ou se a busca falhar, usa defaults conservadores.
+Em modo PAPER (e na API) usa defaults conservadores. Em LIVE, falha
+na busca interrompe o startup.
 """
 
 from core.utils.console_logger import log
@@ -84,45 +85,34 @@ async def load_filters(
 
     """
     Busca filtros reais da Binance para cada símbolo e popula o cache.
-    Chamado no startup do runner em modo LIVE.
+    Chamado no startup do runner em modo LIVE. Levanta se não vier o
+    filtro completo: operar com defaults gera ordens rejeitadas.
     """
 
     for symbol in symbols:
 
-        try:
+        filters = await client.get_symbol_filters(symbol)
 
-            filters = await client.get_symbol_filters(symbol)
+        missing = set(_DEFAULTS) - set(filters)
 
-            if filters:
+        if missing:
 
-                _cache[symbol] = {
-                    **_DEFAULTS,
-                    **filters
-                }
-
-                log(
-                    "SYSTEM",
-                    (
-                        f"FILTERS {symbol}: "
-                        f"qty_prec={_cache[symbol]['qty_precision']} "
-                        f"price_prec={_cache[symbol]['price_precision']} "
-                        f"min_qty={_cache[symbol]['min_qty']} "
-                        f"min_notional={_cache[symbol]['min_notional']}"
-                    )
-                )
-
-        except Exception as error:
-
-            log(
-                "SYSTEM",
-                (
-                    f"FILTERS {symbol}: falha ao buscar — "
-                    f"usando defaults ({error})"
-                ),
-                "WARNING"
+            raise RuntimeError(
+                f"FILTERS {symbol}: ausentes {sorted(missing)}"
             )
 
-            _cache[symbol] = dict(_DEFAULTS)
+        _cache[symbol] = dict(filters)
+
+        log(
+            "SYSTEM",
+            (
+                f"FILTERS {symbol}: "
+                f"qty_prec={filters['qty_precision']} "
+                f"price_prec={filters['price_precision']} "
+                f"min_qty={filters['min_qty']} "
+                f"min_notional={filters['min_notional']}"
+            )
+        )
 
 
 # Saldo real da Binance — populado no startup LIVE

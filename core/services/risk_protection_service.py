@@ -110,7 +110,8 @@ class RiskProtectionService:
     def check_daily_loss_limit(
         self,
         user_id: int,
-        account_balance: float
+        account_balance: float,
+        max_percent: float | None = None
     ) -> tuple[bool, str]:
 
         """
@@ -152,7 +153,9 @@ class RiskProtectionService:
         ) * 100
 
         max_daily_loss_percent = (
-            self.config[
+            max_percent
+            if max_percent is not None
+            else self.config[
                 "max_daily_loss_percent"
             ]
         )
@@ -175,7 +178,8 @@ class RiskProtectionService:
 
     def check_daily_trade_limit(
         self,
-        user_id: int
+        user_id: int,
+        max_trades: int | None = None
     ) -> tuple[bool, str]:
 
         """
@@ -194,7 +198,9 @@ class RiskProtectionService:
         )
 
         max_daily_trades = (
-            self.config[
+            max_trades
+            if max_trades is not None
+            else self.config[
                 "max_daily_trades"
             ]
         )
@@ -218,7 +224,9 @@ class RiskProtectionService:
     def get_status(
         self,
         user_id: int,
-        account_balance: float
+        account_balance: float,
+        live: dict | None = None,
+        drawdown_percent: float | None = None
     ) -> dict:
 
         """
@@ -239,16 +247,18 @@ class RiskProtectionService:
             )
         )
 
-        max_daily_loss_percent = (
-            self.config[
-                "max_daily_loss_percent"
-            ]
+        # live = settings_repository.get_settings(); .env may have
+        # changed since this process loaded TRADING_CONFIG
+        live = live or {}
+
+        max_daily_loss_percent = live.get(
+            "max_daily_loss_percent",
+            self.config["max_daily_loss_percent"]
         )
 
-        max_daily_trades = (
-            self.config[
-                "max_daily_trades"
-            ]
+        max_daily_trades = live.get(
+            "max_daily_trades",
+            self.config["max_daily_trades"]
         )
 
         daily_loss_percent = (
@@ -273,29 +283,49 @@ class RiskProtectionService:
         loss_allowed, loss_reason = (
             self.check_daily_loss_limit(
                 user_id=user_id,
-                account_balance=account_balance
+                account_balance=account_balance,
+                max_percent=max_daily_loss_percent
             )
         )
 
         trade_allowed, trade_reason = (
             self.check_daily_trade_limit(
-                user_id=user_id
+                user_id=user_id,
+                max_trades=max_daily_trades
             )
         )
+
+        halt_reason = None
+
+        if (
+            live.get("enable_drawdown_protection", False)
+            and drawdown_percent is not None
+            and drawdown_percent >= live["maximum_daily_drawdown_percent"]
+        ):
+
+            halt_reason = "MAXIMUM_DRAWDOWN_EXCEEDED"
+
+        if (
+            live.get("enable_daily_trade_limit", True)
+            and not trade_allowed
+        ):
+
+            halt_reason = trade_reason
+
+        if (
+            live.get("enable_daily_loss_limit", True)
+            and not loss_allowed
+        ):
+
+            halt_reason = loss_reason
 
         return {
 
             "trading_halted":
-                not (loss_allowed and trade_allowed),
+                halt_reason is not None,
 
             "halt_reason":
-                loss_reason
-                if not loss_allowed
-                else (
-                    trade_reason
-                    if not trade_allowed
-                    else None
-                ),
+                halt_reason,
 
             "daily_pnl":
                 daily_pnl,

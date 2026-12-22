@@ -88,6 +88,16 @@ def _open_trade(
 
 
 @pytest.fixture(autouse=True)
+def _no_open_orders(monkeypatch):
+
+    async def fake(self, symbol=None):
+
+        return []
+
+    monkeypatch.setattr(BinanceTradingClient, "get_open_orders", fake)
+
+
+@pytest.fixture(autouse=True)
 def _oco_legs_filled(monkeypatch):
     # padrão: ALL_DONE significa que a OCO vendeu tudo
     async def sold(client, symbol, status):
@@ -2412,6 +2422,18 @@ async def test_canceled_oco_is_not_treated_as_filled(
     agent = PositionManagerAgent.__new__(PositionManagerAgent)
     trade = SimpleNamespace(symbol="X", quantity=1.0)
 
-    assert await agent._oco_filled(
-        None, trade, {"listOrderStatus": "ALL_DONE"}
-    ) is expected
+    agent._sold_elsewhere = {}
+    trade.id = 1
+
+    assert (agent._remaining(trade, sold) == 0.0) is expected
+
+
+@pytest.fixture(autouse=True)
+def _no_past_sells(monkeypatch):
+
+    from core.services.binance_trading_client import BinanceTradingClient
+
+    async def none(self, symbol, start_time_ms):
+        return []
+
+    monkeypatch.setattr(BinanceTradingClient, "get_my_trades", none)

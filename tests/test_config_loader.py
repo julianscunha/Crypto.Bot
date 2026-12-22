@@ -34,6 +34,15 @@ def isolated_best_config_path(tmp_path, monkeypatch):
 
     path = tmp_path / "best_config.json"
 
+    # the developer's .env is loaded by settings and would win
+    for key in (
+        "ATR_STOP_MULTIPLIER",
+        "ATR_TAKE_PROFIT_MULTIPLIER",
+        "ATR_TRAILING_MULTIPLIER"
+    ):
+
+        monkeypatch.delenv(key, raising=False)
+
     monkeypatch.setattr(
         config_loader,
         "BEST_CONFIG_PATH",
@@ -156,3 +165,21 @@ class TestLoadBestConfig:
         config_loader.load_best_config()
 
         assert "minimum_structure_candles" in TRADING_CONFIG
+
+    def test_explicit_env_value_wins(
+        self,
+        isolated_best_config_path,
+        monkeypatch
+    ):
+
+        monkeypatch.setenv("ATR_STOP_MULTIPLIER", "1.0")
+
+        isolated_best_config_path.write_text(
+            json.dumps({"atr_stop_multiplier": 9.0})
+        )
+
+        before = TRADING_CONFIG["atr_stop_multiplier"]
+
+        config_loader.load_best_config()
+
+        assert TRADING_CONFIG["atr_stop_multiplier"] == before

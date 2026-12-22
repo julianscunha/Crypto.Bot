@@ -19,6 +19,10 @@ serve that purpose for portfolio data).
 
 import json
 
+from datetime import (
+    datetime
+)
+
 from sqlalchemy.orm import (
     Session
 )
@@ -86,6 +90,9 @@ class RuntimeStateRepository:
                 session.add(
                     row
                 )
+
+            # heartbeat: the API treats an old value as feed down
+            row.updated_at = datetime.utcnow()
 
             row.started_at = (
                 snapshot.get("started_at")

@@ -793,3 +793,24 @@ class TestAutoInstallIntegration:
                     # only API; no Popen attempted for a
                     # dev server whose dependencies failed to install
                     assert mock_popen.call_count == 1
+
+
+def test_optimizer_result_is_applied_only_after_yes(tmp_path, monkeypatch):
+
+    from core.config import settings_repository
+    from scripts.bootstrap import launcher
+
+    best = tmp_path / "best_config.json"
+    best.write_text('{"params": {"atr_stop_multiplier": 1.5, "other": 1}}')
+    monkeypatch.setattr(launcher, "BEST_CONFIG", best)
+
+    applied = []
+    monkeypatch.setattr(settings_repository, "update_settings", lambda **kw: applied.append(kw))
+
+    monkeypatch.setattr("builtins.input", lambda _: "")
+    launcher._offer_best_config(0.0)
+    assert applied == []
+
+    monkeypatch.setattr("builtins.input", lambda _: "s")
+    launcher._offer_best_config(0.0)
+    assert applied == [{"atr_stop_multiplier": 1.5}]

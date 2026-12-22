@@ -154,7 +154,7 @@ class PositionLifecycleService:
 
         return round(
             gross_pnl,
-            2
+            8
         )
 
     # =====================================================

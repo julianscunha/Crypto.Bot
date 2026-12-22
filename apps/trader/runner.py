@@ -79,12 +79,20 @@ from core.config.trading_config import (
     TRADING_CONFIG
 )
 
+from data.storage.repositories.trades_repository import (
+    trades_repository
+)
+
 from core.config.settings import (
     settings
 )
 
 from core.state.market_state import (
     market_state
+)
+
+from core.services.alert_service import (
+    send_alert
 )
 
 from data.storage.repositories.runtime_state_repository import (
@@ -122,23 +130,10 @@ def print_system_panel():
     max_loss   = TRADING_CONFIG.get('max_daily_loss_percent', '?')
     max_dd     = TRADING_CONFIG.get('maximum_daily_drawdown_percent', '?')
 
-    try:
-        import json as _json
-        from pathlib import Path as _Path
-        bc_path = _Path('core/config/best_config.json')
-        if bc_path.exists():
-            bc     = _json.loads(bc_path.read_text(encoding='utf-8'))
-            params = bc.get('params', bc)
-            tp = params.get('atr_take_profit_multiplier', TRADING_CONFIG.get('atr_take_profit_multiplier', '?'))
-            sl = params.get('atr_stop_multiplier',        TRADING_CONFIG.get('atr_stop_multiplier', '?'))
-            tr = params.get('atr_trailing_multiplier',    TRADE_MANAGEMENT_CONFIG.get('atr_trailing_multiplier', '?'))
-        else:
-            tp = TRADING_CONFIG.get('atr_take_profit_multiplier', '?')
-            sl = TRADING_CONFIG.get('atr_stop_multiplier', '?')
-            tr = TRADE_MANAGEMENT_CONFIG.get('atr_trailing_multiplier', '?')
-        rr_val = round(tp / sl, 2) if isinstance(tp, (int,float)) and isinstance(sl, (int,float)) and sl > 0 else '?'
-    except Exception:
-        tp = sl = tr = rr_val = '?'
+    tp = TRADING_CONFIG.get('atr_take_profit_multiplier', '?')
+    sl = TRADING_CONFIG.get('atr_stop_multiplier', '?')
+    tr = TRADE_MANAGEMENT_CONFIG.get('atr_trailing_multiplier', '?')
+    rr_val = round(tp / sl, 2) if isinstance(tp, (int, float)) and isinstance(sl, (int, float)) and sl > 0 else '?'
 
     print_section('CRYPTO.BOT ENGINE')
 
@@ -181,8 +176,6 @@ def initialize_agents(
 
 def print_session_report():
 
-    from core.services.runtime_balance import get_balance
-
     portfolio_service = (
         PortfolioService()
     )
@@ -194,14 +187,7 @@ def print_session_report():
 
             user_id=0,
 
-            # Mesmo raciocínio de print_system_panel(): em LIVE, o
-            # saldo real da Binance (buscado no startup) deve ser a
-            # base do relatório, não o valor estático do .env.
-            initial_balance=get_balance(
-                TRADING_CONFIG[
-                    "account_balance"
-                ]
-            )
+            initial_balance=_initial_balance()
         )
     )
 
@@ -450,16 +436,32 @@ async def flush_runtime_state_periodically():
 PORTFOLIO_SNAPSHOT_INTERVAL_SECONDS = 30
 
 
-def _write_portfolio_snapshot():
+def _initial_balance() -> float:
 
     from core.services.runtime_balance import get_balance
 
-    PortfolioService().build_snapshot(
+    # LIVE: saldo real lido no startup. PAPER: o configurado, porque
+    # get_balance() ali já carrega o PnL e somá-lo de novo duplicaria
+    if settings.MODE.strip().lower() == "live":
+
+        return get_balance(TRADING_CONFIG["account_balance"])
+
+    return TRADING_CONFIG["account_balance"]
+
+
+def _write_portfolio_snapshot():
+
+    from core.services.runtime_balance import set_balance
+
+    snapshot = PortfolioService().build_snapshot(
         user_id=0,
-        initial_balance=get_balance(
-            TRADING_CONFIG["account_balance"]
-        )
+        initial_balance=_initial_balance()
     )
+
+    # em paper o tamanho das posições acompanha o resultado acumulado
+    if settings.MODE.strip().lower() != "live":
+
+        set_balance(max(snapshot.balance, 0.0))
 
 
 async def flush_portfolio_snapshot_periodically():
@@ -489,19 +491,80 @@ async def flush_portfolio_snapshot_periodically():
 # MAIN
 # =========================================================
 
-def _get_env_mode() -> str:
-    """Lê MODE do .env em tempo real para não depender do objeto settings."""
-    try:
-        from core.config.settings_repository import ENV_PATH
-        for line in ENV_PATH.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if line.startswith("MODE=") and not line.startswith("#"):
-                return line.split("=", 1)[1].strip().strip('"').strip("'").lower()
-        return "paper"
-    except Exception as e:
-        log("SYSTEM", f"_get_env_mode falhou: {e} — usando {settings.MODE}", "WARNING")
-        return settings.MODE.lower()
+async def _sync_live_account():
 
+    """
+    Saldo, filtros e reconciliação antes de operar em LIVE. Qualquer
+    falha derruba o startup: operar sem isso é operar às cegas.
+    """
+
+    from core.services.binance_trading_client import BinanceTradingClient
+    from core.services.exchange_filters import load_filters
+    from core.services.runtime_balance import set_balance
+    from core.services.startup_reconciler import reconcile_on_startup
+
+    try:
+
+        client = BinanceTradingClient(
+
+            api_key=settings.BINANCE_API_KEY,
+
+            api_secret=settings.BINANCE_SECRET_KEY,
+
+            testnet=settings.BINANCE_TESTNET,
+
+            live_trading_confirmed=(
+                settings.LIVE_TRADING_CONFIRMED
+            )
+        )
+
+        account = await client.get_account_info()
+
+        usdt_balance = next(
+            (
+                float(b["free"])
+                for b in account.get("balances", [])
+                if b["asset"] == "USDT"
+            ),
+            None
+        )
+
+        if usdt_balance is None:
+
+            raise RuntimeError("conta Binance sem saldo USDT na resposta")
+
+        set_balance(usdt_balance)
+
+        log(
+            "SYSTEM",
+            f"Saldo USDT da Binance: ${usdt_balance:.2f}",
+            "SUCCESS"
+        )
+
+        # posições abertas em pares já removidos de SYMBOLS também são geridas
+        symbols = sorted(
+            {*settings.SYMBOLS}
+            | {t.symbol for t in trades_repository.get_open_trades(user_id=0)}
+        )
+
+        # Carregar filtros reais (stepSize, tickSize) por símbolo
+        await load_filters(
+            client=client,
+            symbols=symbols
+        )
+
+        # Reconciliar estado da exchange com banco local
+        await reconcile_on_startup(client, symbols=symbols)
+
+    except Exception as error:
+
+        message = f"STARTUP LIVE ABORTADO: {error}"
+
+        log("SYSTEM", message, "ERROR")
+
+        await send_alert("CRITICAL", message)
+
+        raise
 
 async def main():
 
@@ -534,83 +597,16 @@ async def main():
     # LIVE BALANCE SYNC
     # =====================================================
     #
-    # Em modo LIVE, busca o saldo USDT real da Binance e
-    # atualiza ACCOUNT_BALANCE no .env automaticamente.
+    # Em modo LIVE, busca o saldo USDT real da Binance (só em memória).
     # Em modo PAPER, usa o valor configurado manualmente.
 
-    _current_mode = _get_env_mode()
+    _current_mode = settings.MODE.strip().lower()
 
     log("SYSTEM", f"MODO DETECTADO: {_current_mode.upper()}")
 
     if _current_mode == "live":
 
-        try:
-
-            from core.services.binance_trading_client import (
-                BinanceTradingClient
-            )
-
-
-            client = BinanceTradingClient(
-
-                api_key=settings.BINANCE_API_KEY,
-
-                api_secret=settings.BINANCE_SECRET_KEY,
-
-                testnet=settings.BINANCE_TESTNET,
-
-                live_trading_confirmed=(
-                    settings.LIVE_TRADING_CONFIRMED
-                )
-            )
-
-            account = (
-                await client.get_account_info()
-            )
-
-            usdt_balance = next(
-                (
-                    float(b["free"])
-                    for b in account.get("balances", [])
-                    if b["asset"] == "USDT"
-                ),
-                None
-            )
-
-            if usdt_balance is not None:
-
-                from core.services.runtime_balance import set_balance
-                set_balance(usdt_balance)
-
-                log(
-                    "SYSTEM",
-                    f"Saldo USDT da Binance: ${usdt_balance:.2f}",
-                    "SUCCESS"
-                )
-
-            # Carregar filtros reais (stepSize, tickSize) por símbolo
-            from core.services.exchange_filters import load_filters
-
-            await load_filters(
-                client=client,
-                symbols=settings.SYMBOLS
-            )
-
-            # Reconciliar estado da exchange com banco local
-            from core.services.startup_reconciler import reconcile_on_startup
-
-            await reconcile_on_startup(client, symbols=settings.SYMBOLS)
-
-        except Exception as error:
-
-            log(
-                "SYSTEM",
-                (
-                    f"Falha ao buscar saldo da Binance: {error} — "
-                    "usando valor configurado em ACCOUNT_BALANCE"
-                ),
-                "WARNING"
-            )
+        await _sync_live_account()
 
     # =====================================================
     # SYSTEM PANEL

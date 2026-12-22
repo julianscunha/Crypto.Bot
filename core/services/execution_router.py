@@ -66,6 +66,7 @@ from core.services.alert_service import (
 )
 
 from core.services.binance_trading_client import (
+    AMBIGUOUS_ORDER_CODES,
     BinanceTradingClient,
     BinanceTradingError,
     MainnetNotConfirmedError,
@@ -78,6 +79,10 @@ from core.services.exchange_filters import (
 
 from core.services.position_lifecycle_service import (
     PositionLifecycleService
+)
+
+from core.services.startup_reconciler import (
+    has_untracked_sell
 )
 
 from data.storage.repositories.trades_repository import (
@@ -123,6 +128,10 @@ class ExecutionRouter:
 
         self._client = None
 
+        # símbolos com estado incerto na exchange; só o restart libera
+        # (a reconciliação de startup reavalia)
+        self.blocked_symbols: set[str] = set()
+
     # =====================================================
     # CLIENT (LAZY, RE-CHECKED EVERY TIME)
     # =====================================================
@@ -158,6 +167,14 @@ class ExecutionRouter:
         self,
         payload
     ):
+
+        if payload.symbol in self.blocked_symbols:
+
+            return ExecutionResult(
+                success=False,
+
+                reason="SYMBOL_BLOCKED"
+            )
 
         mode = settings.MODE.strip().lower()
 
@@ -291,6 +308,17 @@ class ExecutionRouter:
                 ),
                 "ERROR"
             )
+
+            if error.binance_code in AMBIGUOUS_ORDER_CODES:
+
+                await self._block_symbol(
+                    payload,
+                    (
+                        "ENTRADA EM ESTADO DESCONHECIDO "
+                        f"symbol={payload.symbol} {error} -- verifique a "
+                        "conta: pode haver posição sem stop"
+                    )
+                )
 
             return ExecutionResult(
                 success=False,
@@ -449,46 +477,58 @@ class ExecutionRouter:
         # STEP 3: RECORD ONLY AFTER BOTH ORDERS SUCCEEDED
         # =================================================
 
-        trade = (
+        try:
 
-            self.positions
-            .create_trade(
+            trade = (
 
-                user_id=payload.user_id,
+                self.positions
+                .create_trade(
 
-                symbol=payload.symbol,
+                    user_id=payload.user_id,
 
-                action=payload.signal,
+                    symbol=payload.symbol,
 
-                entry_price=average_fill_price,
+                    action=payload.signal,
 
-                quantity=executed_quantity,
+                    entry_price=average_fill_price,
 
-                stop_loss=real_stop_loss,
+                    quantity=executed_quantity,
 
-                take_profit=real_take_profit,
+                    stop_loss=real_stop_loss,
 
-                trailing_stop=payload.trailing_stop,
+                    take_profit=real_take_profit,
 
-                entry_order_id=(
-                    str(entry_order_id)
-                    if entry_order_id is not None
-                    else None
-                ),
+                    trailing_stop=payload.trailing_stop,
 
-                order_list_id=(
-                    str(
-                        oco_response.get(
-                            "orderListId"
+                    entry_order_id=(
+                        str(entry_order_id)
+                        if entry_order_id is not None
+                        else None
+                    ),
+
+                    order_list_id=(
+                        str(
+                            oco_response.get(
+                                "orderListId"
+                            )
                         )
+                        if oco_response.get(
+                            "orderListId"
+                        ) is not None
+                        else None
                     )
-                    if oco_response.get(
-                        "orderListId"
-                    ) is not None
-                    else None
                 )
             )
-        )
+
+        except Exception as error:
+
+            log(
+                "EXECUTION",
+                f"create_trade falhou symbol={payload.symbol} {error}",
+                "ERROR"
+            )
+
+            trade = None
 
         if not trade:
 
@@ -498,8 +538,8 @@ class ExecutionRouter:
             # as critical because the bot's local state and the
             # exchange's real state have now diverged, and a human
             # needs to reconcile them manually
-            log(
-                "EXECUTION",
+            await self._block_symbol(
+                payload,
                 (
                     "LIVE POSITION OPENED BUT LOCAL RECORD FAILED "
                     f"symbol={payload.symbol} "
@@ -508,8 +548,7 @@ class ExecutionRouter:
                     "a real, protected position exists on the "
                     "exchange with no matching local trade record. "
                     "Reconcile manually."
-                ),
-                "ERROR"
+                )
             )
 
             return ExecutionResult(
@@ -538,6 +577,18 @@ class ExecutionRouter:
 
             trade=trade
         )
+
+    async def _block_symbol(
+        self,
+        payload,
+        message: str
+    ):
+
+        self.blocked_symbols.add(payload.symbol)
+
+        log("EXECUTION", message, "CRITICAL")
+
+        await send_alert("CRITICAL", message, symbol=payload.symbol)
 
     # =====================================================
     # UNPROTECTED POSITION HANDLING
@@ -569,6 +620,14 @@ class ExecutionRouter:
         )
 
         try:
+
+            # a OCO pode ter sido aceita mesmo sem resposta: aí não vender
+            if await has_untracked_sell(
+                client,
+                payload.symbol,
+                trades_repository.get_open_trades(user_id=payload.user_id)
+            ):
+                raise RuntimeError("há ordem de venda em aberto sem registro (OCO pode ter sido aceita)")
 
             await client.place_market_order(
 
@@ -613,6 +672,8 @@ class ExecutionRouter:
                 f"close_error={close_error} -- "
                 "MANUAL INTERVENTION REQUIRED IMMEDIATELY"
             )
+
+            self.blocked_symbols.add(payload.symbol)
 
             log(
                 "EXECUTION",

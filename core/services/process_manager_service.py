@@ -141,6 +141,19 @@ def _is_process_alive(
         return False
 
 
+def is_managed_runner_alive() -> bool:
+
+    """
+    True while a Runner started by this process is running, even
+    before it has written its PID file.
+    """
+
+    return (
+        _managed_process is not None
+        and _managed_process.poll() is None
+    )
+
+
 def _terminate_pid(
     pid: int
 ):
@@ -394,6 +407,21 @@ def start_runner():
     )
 
     _managed_process = process
+
+    # shortcut: only catches death within the grace period; a crash
+    # after that shows up via /runner/status
+    time.sleep(
+        STARTUP_GRACE_SECONDS
+    )
+
+    if process.poll() is not None:
+
+        _managed_process = None
+
+        raise ProcessManagerError(
+            "Runner process exited right after start "
+            f"(code {process.returncode}); see logs/runtime-runner.log"
+        )
 
     log(
         "SYSTEM",

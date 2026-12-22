@@ -374,3 +374,26 @@ async def test_untracked_sell_order_blocks_emergency_close():
     client.place_market_order.assert_not_awaited()
 
     assert trades_repository.get_trade(trade.id).status == "OPEN"
+
+
+async def test_emergency_close_does_not_sell_twice_after_restart():
+
+    from datetime import datetime
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, patch
+
+    from core.services.startup_reconciler import _emergency_close
+
+    client = AsyncMock()
+    client.get_open_orders.return_value = []
+    client.get_my_trades.return_value = [{"isBuyer": False, "qty": "1.0"}]
+    trade = SimpleNamespace(
+        id=1, symbol="BTCUSDT", quantity=1.0, order_list_id=5,
+        created_at=datetime(2026, 1, 1), current_price=1.0,
+        entry_price=1.0, unrealized_pnl=0.0
+    )
+
+    with patch("core.services.startup_reconciler.send_alert", new=AsyncMock()):
+        await _emergency_close(client, trade, [trade])
+
+    client.place_market_order.assert_not_awaited()

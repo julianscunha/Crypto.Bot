@@ -258,11 +258,23 @@ class RiskAgent:
             quantity * entry_price
         )
 
+        # a perna de stop vende menos (comissão + step) e a preço menor:
+        # se ela ficar abaixo do mínimo a OCO é rejeitada após a compra
+        from core.services.exchange_filters import format_quantity
+        stop_quantity = float(format_quantity(
+            payload.symbol,
+            quantity * (1 - self.exchange_config["taker_fee_percent"])
+        ))
+        stop_notional = stop_quantity * stop_loss * 0.999
+
         if (
             quantity < min_order_quantity
             or (
                 min_order_notional > 0
-                and order_notional < min_order_notional
+                and (
+                    order_notional < min_order_notional
+                    or stop_notional < min_order_notional
+                )
             )
         ):
 
@@ -276,14 +288,13 @@ class RiskAgent:
                     f"BLOCKED INVALID_POSITION_SIZE "
                     f"qty={quantity} "
                     f"notional={order_notional:.4f} "
+                    f"stop_notional={stop_notional:.4f} "
                     f"min_qty={min_order_quantity} "
                     f"min_notional={min_order_notional} -- "
                     "increase account balance or RISK_PER_TRADE_PERCENT"
                 ),
                 "WARNING"
             )
-
-            return
 
             return
 

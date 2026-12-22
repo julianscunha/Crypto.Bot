@@ -222,3 +222,31 @@ def _clean_tables():
     market_state.execution_reasons.clear()
 
     yield
+
+
+@pytest.fixture(autouse=True)
+def _clean_indicator_state():
+    """
+    Os serviços de indicadores são singletons: sem limpar, os candles de um
+    replay mudam o regime visto pelo teste seguinte (falhava conforme a ordem).
+    """
+
+    from collections import defaultdict
+
+    from core.services.atr_service import atr_service
+    from core.services.ema_trend_service import ema_trend_service
+    from core.services.market_regime_service import market_regime_service
+    from core.services.market_structure_service import market_structure_service
+
+    for service in (
+        atr_service,
+        ema_trend_service,
+        market_regime_service,
+        market_structure_service
+    ):
+        # só o estado acumulado; "config" também é dict e não pode ser limpo
+        for name, value in vars(service).items():
+            if isinstance(value, defaultdict) or name == "last_regime":
+                value.clear()
+
+    yield

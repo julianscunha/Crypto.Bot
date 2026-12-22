@@ -349,3 +349,22 @@ class TestRestartRunner:
         with pytest.raises(ProcessManagerError):
 
             restart_runner()
+
+
+def test_start_runner_raises_when_child_dies_at_once(monkeypatch):
+
+    from core.services import process_manager_service as service
+
+    real_popen = subprocess.Popen
+
+    monkeypatch.setattr(
+        service.subprocess,
+        "Popen",
+        lambda *args, **kwargs: real_popen([sys.executable, "-c", "raise SystemExit(3)"])
+    )
+
+    with pytest.raises(service.ProcessManagerError):
+
+        service.start_runner()
+
+    assert service.is_managed_runner_alive() is False

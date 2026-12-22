@@ -1,5 +1,13 @@
 # -*- coding: utf-8 -*-
 
+from datetime import (
+    datetime
+)
+
+from types import (
+    SimpleNamespace
+)
+
 from data.storage.repositories.trades_repository import (
     TradesRepository
 )
@@ -84,7 +92,8 @@ class PortfolioService:
     def build_snapshot(
         self,
         user_id: int,
-        initial_balance: float | None = None
+        initial_balance: float | None = None,
+        persist: bool = True
     ):
 
         # =================================================
@@ -241,12 +250,7 @@ class PortfolioService:
         # SNAPSHOT
         # =================================================
 
-        portfolio_snapshot = (
-
-            self.portfolio_repository
-            .create_snapshot(
-
-                user_id=user_id,
+        values = dict(
 
                 balance=balance,
 
@@ -268,9 +272,26 @@ class PortfolioService:
 
                 exposure=open_exposure,
 
-                drawdown=drawdown_percent,
+                drawdown=drawdown_percent
+        )
 
-                initial_balance=initial_balance
+        if not persist:
+
+            return SimpleNamespace(
+                **values,
+                created_at=datetime.utcnow()
+            )
+
+        portfolio_snapshot = (
+
+            self.portfolio_repository
+            .create_snapshot(
+
+                user_id=user_id,
+
+                initial_balance=initial_balance,
+
+                **values
             )
         )
 

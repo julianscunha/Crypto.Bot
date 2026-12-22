@@ -2,6 +2,8 @@
 
 import json
 
+import os
+
 from pathlib import Path
 
 from core.config.trading_config import (
@@ -68,6 +70,11 @@ def load_best_config():
     # everything else the optimizer tunes belongs to TRADING_CONFIG.
 
     for key, value in params.items():
+
+        # explicit .env (Settings panel / optimizer "apply") wins
+        if os.getenv(key.upper(), "").strip():
+
+            continue
 
         if key in TRADE_MANAGEMENT_CONFIG:
 

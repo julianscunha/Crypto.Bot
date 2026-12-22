@@ -356,3 +356,41 @@ class TestGetStatus:
         assert status["halt_reason"] == "DAILY_LOSS_LIMIT_REACHED"
 
         assert status["daily_trade_count"] == 1
+
+
+class TestStatusUsesLiveSettings:
+
+    LIVE = {
+        "max_daily_loss_percent": 5.0,
+        "max_daily_trades": 1,
+        "enable_daily_loss_limit": False,
+        "enable_daily_trade_limit": False,
+        "enable_drawdown_protection": True,
+        "maximum_daily_drawdown_percent": 5.0,
+    }
+
+    def _status(self, drawdown, **overrides):
+
+        return RiskProtectionService().get_status(
+            user_id=20099,
+            account_balance=100.0,
+            live={**self.LIVE, **overrides},
+            drawdown_percent=drawdown
+        )
+
+    def test_disabled_limits_do_not_halt(self):
+
+        _open_and_close(20099, -50.0)
+
+        assert self._status(0.0)["trading_halted"] is False
+
+        assert (
+            self._status(0.0, enable_daily_trade_limit=True)["halt_reason"]
+            == "DAILY_TRADE_LIMIT_REACHED"
+        )
+
+    def test_drawdown_halts(self):
+
+        status = self._status(6.0)
+
+        assert status["halt_reason"] == "MAXIMUM_DRAWDOWN_EXCEEDED"

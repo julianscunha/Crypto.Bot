@@ -239,3 +239,21 @@ class TestStartProcessesKlineMessages:
                 await ws.start()
 
         assert len(received) == 0
+
+
+def test_subscribes_to_open_trade_symbols_too():
+
+    from data.storage.repositories.trades_repository import (
+        trades_repository
+    )
+
+    trades_repository.create_trade(
+        user_id=0, symbol="DOGEUSDT", action="BUY", entry_price=1.0,
+        quantity=1.0, stop_loss=0.9, take_profit=1.1, trailing_stop=0.9
+    )
+
+    ws = BinanceWS(bus=EventBus(), user_id=0)
+
+    assert "dogeusdt@kline_" in ws.build_stream_url()
+
+    assert len(ws.symbols) == len(set(ws.symbols))

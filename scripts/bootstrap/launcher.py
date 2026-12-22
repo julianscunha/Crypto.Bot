@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 
 import asyncio
+import json
+import time
 import subprocess
 import sys
 import shutil
@@ -301,9 +303,54 @@ def start_runner():
 # OPTIMIZER
 # =====================================================
 
+BEST_CONFIG = ROOT / "core" / "config" / "best_config.json"
+
+ATR_KEYS = (
+    "atr_stop_multiplier",
+    "atr_take_profit_multiplier",
+    "atr_trailing_multiplier"
+)
+
+
+def _offer_best_config(since: float):
+
+    # o .env vence o best_config.json: sem aplicar, o resultado não vale
+    if not BEST_CONFIG.exists() or BEST_CONFIG.stat().st_mtime <= since:
+
+        return
+
+    data = json.loads(BEST_CONFIG.read_text(encoding="utf-8"))
+    params = data.get("params", data)
+    best = {key: params[key] for key in ATR_KEYS if key in params}
+
+    print(f"\n  Melhor configuração: {best}")
+
+    try:
+
+        answer = input("  Aplicar ao .env para o bot usar? [s/N]: ").strip().lower()
+
+    except (EOFError, KeyboardInterrupt):
+
+        answer = ""
+
+    if answer != "s":
+
+        print("  Não aplicada. O bot continua com os valores do .env.")
+
+        return
+
+    from core.config import settings_repository
+
+    settings_repository.update_settings(**best)
+
+    print("  Aplicada.")
+
+
 def start_optimizer():
 
     os.environ["CRYPTO_BOT_LOG_PROCESS"] = "optimizer"
+
+    started_at = time.time()
 
     run_process(
         [
@@ -314,6 +361,8 @@ def start_optimizer():
             _ask_history_days()
         ]
     )
+
+    _offer_best_config(started_at)
 
 # =====================================================
 # BACKTEST

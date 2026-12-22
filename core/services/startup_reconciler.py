@@ -34,6 +34,8 @@ best-effort, nunca bloqueia nem falha a reconciliação caso o webhook
 esteja indisponível ou desconfigurado.
 """
 
+from datetime import timezone
+
 from core.services.alert_service import send_alert
 from core.services.binance_trading_client import BinanceTradingError, oco_sold_quantity
 from core.utils.console_logger import log
@@ -257,6 +259,35 @@ async def _reconcile_trade(client, trade, open_trades) -> None:
         )
 
 
+async def has_untracked_sell(client, symbol, open_trades) -> bool:
+
+    known = {
+        int(t.order_list_id) for t in open_trades if t.order_list_id
+    }
+
+    return any(
+        o.get("side") == "SELL" and o.get("orderListId", -1) not in known
+        for o in await client.get_open_orders(symbol=symbol)
+    )
+
+
+async def sold_since_open(client, trade) -> float:
+    """
+    Quantidade do símbolo vendida na exchange desde a abertura do trade.
+    É a única fonte que sobrevive a um restart: vender sem olhar para ela
+    pode repetir uma venda e consumir outras moedas da conta.
+    """
+
+    # created_at é gravado em UTC sem fuso
+    opened_ms = int(trade.created_at.replace(tzinfo=timezone.utc).timestamp() * 1000)
+
+    return sum(
+        float(fill.get("qty", 0.0))
+        for fill in await client.get_my_trades(trade.symbol, opened_ms)
+        if fill.get("isBuyer") is False
+    )
+
+
 async def _emergency_close(client, trade, open_trades) -> None:
 
     symbol   = trade.symbol
@@ -265,15 +296,11 @@ async def _emergency_close(client, trade, open_trades) -> None:
     try:
         # uma venda em aberto que o banco não conhece pode ser a OCO
         # substituta desta posição: vender agora duplicaria a saída
-        known = {
-            int(t.order_list_id) for t in open_trades if t.order_list_id
-        }
-
-        if any(
-            o.get("side") == "SELL" and o.get("orderListId", -1) not in known
-            for o in await client.get_open_orders(symbol=symbol)
-        ):
+        if await has_untracked_sell(client, symbol, open_trades):
             raise RuntimeError("há ordem de venda não rastreada em aberto")
+
+        if await sold_since_open(client, trade) > trade.quantity * 0.001:
+            raise RuntimeError("já houve venda deste par desde a abertura do trade")
 
         await client.place_market_order(
             symbol=symbol,

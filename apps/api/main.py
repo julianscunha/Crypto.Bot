@@ -79,8 +79,8 @@ from core.services.risk_protection_service import (
     risk_protection_service
 )
 
-from core.config.trading_config import (
-    TRADING_CONFIG
+from core.services.portfolio_service import (
+    portfolio_service
 )
 
 from data.storage.repositories.portfolio_repository import (
@@ -95,6 +95,7 @@ from core.services.process_manager_service import (
     restart_runner,
     stop_runner,
     start_runner,
+    is_managed_runner_alive,
     ProcessManagerError
 )
 
@@ -301,6 +302,9 @@ DEFAULT_USER_ID = 0
 
 RECENT_CLOSED_TRADES_LIMIT = 5
 
+# the Runner flushes runtime_state every 2s
+RUNTIME_STALE_SECONDS = 10
+
 # =====================================================
 # HELPERS
 # =====================================================
@@ -431,6 +435,28 @@ def build_portfolio_response(
     )
 
 
+def get_current_portfolio():
+
+    """
+    Latest snapshot recomputed from trades, so the dashboard doesn't
+    lag the Runner's 30s write. Keeps the Runner's initial_balance.
+    """
+
+    snapshot = portfolio_repository.get_latest_snapshot(
+        user_id=DEFAULT_USER_ID
+    )
+
+    if not snapshot or not snapshot.initial_balance:
+
+        return snapshot
+
+    return portfolio_service.build_snapshot(
+        user_id=DEFAULT_USER_ID,
+        initial_balance=snapshot.initial_balance,
+        persist=False
+    )
+
+
 def build_runtime_response():
 
     # =====================================================
@@ -457,6 +483,13 @@ def build_runtime_response():
             .from_persisted(persisted_state)
             .snapshot()
         )
+
+        # a killed Runner never writes its final "disconnected"
+        age = datetime.utcnow() - persisted_state["updated_at"]
+
+        if age.total_seconds() > RUNTIME_STALE_SECONDS:
+
+            runtime_snapshot["websocket_connected"] = False
 
     else:
 
@@ -682,7 +715,9 @@ async def runner_start(request: Request):
 
     pid = read_runner_pid()
 
-    if pid is not None and _is_process_alive(pid):
+    if is_managed_runner_alive() or (
+        pid is not None and _is_process_alive(pid)
+    ):
 
         raise HTTPException(
             status_code=409,
@@ -1057,7 +1092,7 @@ def _start_job(job_type: str, module: str, extra_args: list = None):
     from core.services.process_manager_service import _is_process_alive
 
     pid = read_runner_pid()
-    if pid is not None and _is_process_alive(pid):
+    if is_managed_runner_alive() or (pid is not None and _is_process_alive(pid)):
         raise HTTPException(
             status_code=409,
             detail="O bot está em execução. Pare o bot antes de rodar o optimizer ou backtest."
@@ -1394,17 +1429,8 @@ async def runtime():
 )
 async def portfolio():
 
-    latest_snapshot = (
-
-        portfolio_repository
-        .get_latest_snapshot(
-
-            user_id=DEFAULT_USER_ID
-        )
-    )
-
     return build_portfolio_response(
-        latest_snapshot
+        get_current_portfolio()
     )
 
 # =====================================================
@@ -1463,6 +1489,13 @@ async def advanced_metrics():
 )
 async def risk_status():
 
+    live = settings_repository.get_settings()
+
+    # same snapshot the Runner's drawdown filter reads
+    snapshot = portfolio_repository.get_latest_snapshot(
+        user_id=DEFAULT_USER_ID
+    )
+
     status = (
 
         risk_protection_service
@@ -1470,9 +1503,13 @@ async def risk_status():
 
             user_id=DEFAULT_USER_ID,
 
-            account_balance=TRADING_CONFIG[
-                "account_balance"
-            ]
+            account_balance=live["account_balance"],
+
+            live=live,
+
+            drawdown_percent=(
+                snapshot.drawdown if snapshot else None
+            )
         )
     )
 
@@ -1497,9 +1534,11 @@ async def market_klines(symbol: str):
 
         raise HTTPException(status_code=404, detail="Par não monitorado.")
 
+    live = settings_repository.get_settings()
+
     base = (
         TESTNET_BASE_URL
-        if settings.BINANCE_TESTNET
+        if live["mode"] == "live" and live["binance_testnet"]
         else MAINNET_BASE_URL
     )
 
@@ -1603,14 +1642,7 @@ async def closed_trades():
 )
 async def dashboard():
 
-    portfolio_snapshot = (
-
-        portfolio_repository
-        .get_latest_snapshot(
-
-            user_id=DEFAULT_USER_ID
-        )
-    )
+    portfolio_snapshot = get_current_portfolio()
 
     metrics_data = (
 

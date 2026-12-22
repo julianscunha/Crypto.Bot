@@ -629,7 +629,12 @@ class TestUnprotectedPositionHandling:
     """
 
     @pytest.mark.asyncio
-    async def test_oco_failure_triggers_emergency_close(self):
+    async def test_oco_failure_triggers_emergency_close(self, monkeypatch):
+
+        async def no_open_orders(self, symbol=None):
+            return []
+
+        monkeypatch.setattr(BinanceTradingClient, "get_open_orders", no_open_orders)
 
         router = ExecutionRouter()
 
@@ -860,6 +865,9 @@ class TestOcoRequestWithRealClient:
         sent = []
 
         async def fake_request(self, method, path, params, signed):
+
+            if path == "/api/v3/openOrders":
+                return []
 
             sent.append((path, params))
 

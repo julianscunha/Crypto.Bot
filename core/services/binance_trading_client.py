@@ -105,6 +105,12 @@ DEFAULT_RATE_LIMIT_RETRY_SECONDS = 2
 
 OCO_LOOKUP_DELAYS_SECONDS = (0, 1, 3)
 
+ORDER_LOOKUP_DELAYS_SECONDS = (1, 3, 5)
+
+# códigos em que não dá para saber se a ordem chegou ao matching engine
+# (None = falha de rede/timeout, sem resposta)
+AMBIGUOUS_ORDER_CODES = (None, -1000, -1001, -1006, -1007)
+
 
 async def oco_sold_quantity(client, symbol: str, status: dict) -> float:
     """
@@ -136,7 +142,8 @@ class BinanceTradingError(
     def __init__(
         self,
         message: str,
-        binance_code: int | None = None
+        binance_code: int | None = None,
+        executed_qty: float | None = None
     ):
 
         super().__init__(
@@ -145,6 +152,11 @@ class BinanceTradingError(
 
         self.binance_code = (
             binance_code
+        )
+
+        # preenchido só em SELL parcial: quanto de fato saiu
+        self.executed_qty = (
+            executed_qty
         )
 
 
@@ -293,47 +305,49 @@ class BinanceTradingClient:
             "X-MBX-APIKEY": self.api_key
         }
 
-        if signed:
-
-            full_params = (
-                self._build_signed_params(
-                    params
-                )
-            )
-
-            signed_query_string = (
-                self._sign(
-                    full_params
-                )
-            )
-
-            url = (
-                f"{self.base_url}{path}?{signed_query_string}"
-            )
-
-        else:
-
-            query_string = (
-                urllib.parse.urlencode(
-                    params
-                )
-            )
-
-            url = (
-                f"{self.base_url}{path}"
-                + (
-                    f"?{query_string}"
-                    if query_string
-                    else ""
-                )
-            )
-
         last_rate_limit_error = None
 
         for attempt in range(
             1,
             MAX_RATE_LIMIT_RETRIES + 1
         ):
+
+            # assina a cada tentativa: após o Retry-After o timestamp antigo
+            # estoura o recvWindow
+            if signed:
+
+                full_params = (
+                    self._build_signed_params(
+                        params
+                    )
+                )
+
+                signed_query_string = (
+                    self._sign(
+                        full_params
+                    )
+                )
+
+                url = (
+                    f"{self.base_url}{path}?{signed_query_string}"
+                )
+
+            else:
+
+                query_string = (
+                    urllib.parse.urlencode(
+                        params
+                    )
+                )
+
+                url = (
+                    f"{self.base_url}{path}"
+                    + (
+                        f"?{query_string}"
+                        if query_string
+                        else ""
+                    )
+                )
 
             try:
 
@@ -378,7 +392,9 @@ class BinanceTradingClient:
                                         f"(status={response.status}) "
                                         f"calling {method} {path}: "
                                         f"{body_preview[:200]}"
-                                    )
+                                    ),
+                                    # rejeitada antes do matching: não é ambígua
+                                    binance_code=-1003
                                 )
                             )
 
@@ -546,6 +562,19 @@ class BinanceTradingClient:
             signed=False
         )
 
+    async def get_my_trades(
+        self,
+        symbol: str,
+        start_time_ms: int
+    ):
+
+        return await self._request(
+            "GET",
+            "/api/v3/myTrades",
+            {"symbol": symbol, "startTime": start_time_ms},
+            signed=True
+        )
+
     async def get_open_orders(
         self,
         symbol: str | None = None
@@ -594,33 +623,111 @@ class BinanceTradingClient:
         same order twice.
         """
 
-        return await self._request(
-
-            "POST",
-
-            "/api/v3/order",
-
-            {
-                "symbol": symbol,
-
-                "side": side,
-
-                "type": "MARKET",
-
-                # Formata usando stepSize real do símbolo (carregado no startup).
-                # Evita LOT_SIZE rejection por casas decimais incompatíveis.
-                "quantity": _fmt_qty(symbol, quantity),
-
-                "newClientOrderId": (
-                    client_order_id
-                    or self._generate_client_order_id()
-                ),
-
-                "newOrderRespType": "FULL"
-            },
-
-            signed=True
+        client_order_id = (
+            client_order_id
+            or self._generate_client_order_id()
         )
+
+        # Formata usando stepSize real do símbolo (carregado no startup).
+        # Evita LOT_SIZE rejection por casas decimais incompatíveis.
+        formatted_quantity = _fmt_qty(symbol, quantity)
+
+        try:
+
+            order = await self._request(
+
+                "POST",
+
+                "/api/v3/order",
+
+                {
+                    "symbol": symbol,
+
+                    "side": side,
+
+                    "type": "MARKET",
+
+                    "quantity": formatted_quantity,
+
+                    "newClientOrderId": client_order_id,
+
+                    "newOrderRespType": "FULL"
+                },
+
+                signed=True
+            )
+
+        except BinanceTradingError as error:
+
+            if error.binance_code not in AMBIGUOUS_ORDER_CODES:
+
+                raise
+
+            order = await self._find_market_order(symbol, client_order_id)
+
+            if order is None:
+
+                raise
+
+        if side == "SELL" and "executedQty" in order:
+
+            executed = float(order["executedQty"])
+
+            if executed < float(formatted_quantity) * (1 - 1e-9):
+
+                raise BinanceTradingError(
+                    f"SELL parcial {symbol}: {executed} de {formatted_quantity}",
+                    executed_qty=executed
+                )
+
+        return order
+
+    async def _find_market_order(
+        self,
+        symbol: str,
+        client_order_id: str
+    ):
+
+        """
+        Ordem em estado final (com os fills, para a comissão) ou None
+        se não deu para resolver.
+        """
+
+        for delay in ORDER_LOOKUP_DELAYS_SECONDS:
+
+            await asyncio.sleep(delay)
+
+            try:
+
+                order = await self._request(
+                    "GET",
+                    "/api/v3/order",
+                    {"symbol": symbol, "origClientOrderId": client_order_id},
+                    signed=True
+                )
+
+                if order.get("status") not in (
+                    "FILLED", "EXPIRED", "EXPIRED_IN_MATCH",
+                    "CANCELED", "REJECTED"
+                ):
+                    continue
+
+                if float(order.get("executedQty", 0)) > 0:
+
+                    order["fills"] = await self._request(
+                        "GET",
+                        "/api/v3/myTrades",
+                        {"symbol": symbol, "orderId": order["orderId"]},
+                        signed=True
+                    )
+
+                return order
+
+            except BinanceTradingError:
+
+                pass
+
+        return None
 
     @staticmethod
     def _generate_client_order_id() -> str:

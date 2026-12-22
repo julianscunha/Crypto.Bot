@@ -162,11 +162,17 @@ def init_db():
 
         alembic_command.upgrade(alembic_cfg, "head")
 
-    except Exception:
+    except Exception as error:
 
         # Se alembic falhar (ex: banco novo sem tabela alembic_version),
         # cai no create_all abaixo que cria tudo do zero
-        pass
+        from core.utils.console_logger import log
+
+        log(
+            "SYSTEM",
+            f"ALEMBIC UPGRADE FAILED {type(error).__name__}: {error}",
+            "ERROR"
+        )
 
     Base.metadata.create_all(
         bind=engine
