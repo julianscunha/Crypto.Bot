@@ -33,6 +33,9 @@ from scripts.bootstrap.bootstrap import (
     install_requirements
 )
 
+# os processos filhos não podem herdar a etiqueta e gravar no log do launcher
+os.environ.pop("CRYPTO_BOT_LOG_PROCESS", None)
+
 # =====================================================
 # ROOT
 # =====================================================
@@ -300,6 +303,8 @@ def start_runner():
 
 def start_optimizer():
 
+    os.environ["CRYPTO_BOT_LOG_PROCESS"] = "optimizer"
+
     run_process(
         [
             sys.executable,
@@ -315,6 +320,8 @@ def start_optimizer():
 # =====================================================
 
 def start_backtest():
+
+    os.environ["CRYPTO_BOT_LOG_PROCESS"] = "backtest"
 
     run_process(
         [

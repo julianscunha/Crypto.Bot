@@ -157,6 +157,7 @@ class TestReplayNeverTradesLive:
         from core.config.settings import settings
         from core.services import binance_trading_client, execution_router
         from core.agents import position_manager_agent
+        from core.services.signal_quality_service import signal_quality_service
 
         def forbidden(*args, **kwargs):
             raise AssertionError("replay tentou falar com a exchange")
@@ -170,9 +171,11 @@ class TestReplayNeverTradesLive:
 
         async def fake_replay():
             seen.append(settings.MODE)
+            seen.append(signal_quality_service.config["enable_daily_trade_limit"])
 
         monkeypatch.setattr(engine, "_replay", fake_replay)
         await engine.replay()
 
-        assert seen == ["paper"]
+        assert seen == ["paper", False]
         assert settings.MODE == "live"
+        assert signal_quality_service.config["enable_daily_trade_limit"] is True

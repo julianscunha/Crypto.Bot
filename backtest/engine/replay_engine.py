@@ -17,7 +17,7 @@ from core.contracts.messages import (
 
 from data.storage.database import init_db
 from core.config.settings import settings
-from core.config.trading_config import TRADING_CONFIG
+from core.config.signal_quality_config import SIGNAL_QUALITY_CONFIG
 
 # limites medidos no relógio real: meses de replay contariam como um único dia
 WALL_CLOCK_LIMITS = (
@@ -58,10 +58,10 @@ class ReplayEngine:
         # NUNCA remover: sem isso, um .env com MODE=live faz o backtest
         # e o otimizador enviarem ordens reais à exchange.
         mode = settings.MODE
-        limits = {key: TRADING_CONFIG[key] for key in WALL_CLOCK_LIMITS if key in TRADING_CONFIG}
+        limits = {key: SIGNAL_QUALITY_CONFIG[key] for key in WALL_CLOCK_LIMITS}
 
         settings.MODE = "paper"
-        TRADING_CONFIG.update({key: False for key in WALL_CLOCK_LIMITS})
+        SIGNAL_QUALITY_CONFIG.update({key: False for key in WALL_CLOCK_LIMITS})
 
         try:
 
@@ -71,10 +71,7 @@ class ReplayEngine:
 
             settings.MODE = mode
 
-            for key in WALL_CLOCK_LIMITS:
-                TRADING_CONFIG.pop(key, None)
-
-            TRADING_CONFIG.update(limits)
+            SIGNAL_QUALITY_CONFIG.update(limits)
 
     async def _replay(self):
 
