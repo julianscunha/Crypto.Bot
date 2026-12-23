@@ -237,6 +237,9 @@ def _clean_indicator_state():
     from core.services.ema_trend_service import ema_trend_service
     from core.services.market_regime_service import market_regime_service
     from core.services.market_structure_service import market_structure_service
+    from core.services.rsi_service import rsi_service
+
+    rsi_service.reset()
 
     for service in (
         atr_service,

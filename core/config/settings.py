@@ -876,6 +876,12 @@ class Settings:
         "BTCUSDT,ETHUSDT"
     )
 
+    # "structure" (tendência, o padrão) ou "rsi_reversal" (compra quedas)
+    ENTRY_STRATEGY = env_str(
+        "ENTRY_STRATEGY",
+        "structure"
+    )
+
     KLINE_INTERVAL = env_str(
         "KLINE_INTERVAL",
         "5m"

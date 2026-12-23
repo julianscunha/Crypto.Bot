@@ -37,6 +37,8 @@ from backtest.reports.report_renderer import (
     ReportRenderer
 )
 
+from core.services.rsi_service import rsi_service
+
 from core.utils.console_logger import (
     log
 )
@@ -248,6 +250,7 @@ async def main():
         )
 
         market_structure_service.reset()
+        rsi_service.reset()
 
         replay = (
             ReplayEngine(

@@ -4,6 +4,10 @@ from datetime import (
     datetime
 )
 
+from core.config.strategy_config import (
+    STRATEGY_CONFIG
+)
+
 from core.config.signal_quality_config import (
     SIGNAL_QUALITY_CONFIG
 )
@@ -170,6 +174,12 @@ class SignalQualityService:
 
             self._validate_daily_trade_limit
         ]
+
+        # comprar queda contraria os filtros de tendência, regime e
+        # volatilidade: em rsi_reversal valem só os limites de risco
+        if STRATEGY_CONFIG["entry_strategy"] == "rsi_reversal":
+
+            validators = validators[3:]
 
         for validator in validators:
 

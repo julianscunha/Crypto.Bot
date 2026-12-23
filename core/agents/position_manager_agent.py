@@ -1,5 +1,13 @@
 # -*- coding: utf-8 -*-
 
+from core.config.strategy_config import (
+    STRATEGY_CONFIG
+)
+
+from core.services.rsi_service import (
+    rsi_service
+)
+
 from core.contracts.messages import (
     MarketDataMessage
 )
@@ -89,6 +97,8 @@ class PositionManagerAgent:
         self._sold_elsewhere: dict[int, float] = {}
 
         # trade.id cuja venda ficou em estado desconhecido: não revender
+        self._rsi_exiting: set[int] = set()
+
         self._unknown_sell: set[int] = set()
 
         self.bus.subscribe(
@@ -230,6 +240,12 @@ class PositionManagerAgent:
 
             return
 
+        if STRATEGY_CONFIG["entry_strategy"] == "rsi_reversal":
+
+            await self._process_rsi_position(managed_trade, market_price)
+
+            return
+
         # =================================================
         # BREAKEVEN
         # =================================================
@@ -352,6 +368,38 @@ class PositionManagerAgent:
     # "is enabled for this trade" -- ExecutionAgent always passed
     # True regardless of config) so this only fires once per trade,
     # never re-evaluating or moving the stop again after it's set.
+
+    async def _process_rsi_position(
+        self,
+        trade,
+        market_price: float
+    ):
+
+        # sem trailing nem breakeven: sai no stop, no alvo de segurança
+        # ou quando o RSI se recupera
+        value = rsi_service.value(trade.user_id, trade.symbol)
+        pnl = round(trade.unrealized_pnl, 2)
+
+        if market_price <= trade.stop_loss:
+
+            await self._close_position(trade, market_price, "STOP_LOSS", pnl, "ERROR")
+
+        elif market_price >= trade.take_profit:
+
+            await self._close_position(trade, market_price, "TAKE_PROFIT", pnl, "SUCCESS")
+
+        elif trade.id in self._rsi_exiting or (
+            value is not None and value > STRATEGY_CONFIG["rsi_exit"]
+        ):
+
+            # uma vez decidida, a saída é repetida até fechar: a OCO pode
+            # já ter sido cancelada quando a venda falhou
+            self._rsi_exiting.add(trade.id)
+
+            await self._close_position(
+                trade, market_price, "RSI_EXIT", pnl,
+                "SUCCESS" if pnl > 0 else "WARNING"
+            )
 
     async def _apply_breakeven(
         self,
@@ -930,6 +978,7 @@ class PositionManagerAgent:
         trade.status = "CLOSED"
 
         self._sold_elsewhere.pop(trade.id, None)
+        self._rsi_exiting.discard(trade.id)
 
         market_state.register_closed_position()
 
@@ -963,8 +1012,8 @@ class PositionManagerAgent:
         market_price: float
     ) -> bool:
 
-        # no resting order covers a trailing stop
-        if reason == "TRAILING_STOP":
+        # no resting order covers a trailing stop or an RSI exit
+        if reason in ("TRAILING_STOP", "RSI_EXIT"):
 
             return await self._cancel_oco_and_sell(client, trade)
 

@@ -138,6 +138,7 @@ def show_menu():
     print(rule)
     fact("Modo", f"{color}{bold}{name}{reset}  {note}")
     fact("Pares", f"{current['symbols'].replace(',', ', ')} · candles de {current['kline_interval']}")
+    fact("Entrada", current["entry_strategy"])
     fact("Saldo", balance_label)
     fact("Risco", (
         f"{_br(current['risk_per_trade_percent'])}% por trade · "
@@ -157,7 +158,7 @@ def show_menu():
 
     group("Configurar")
     option("6", "Modo", "Paper, Testnet ou Mainnet (dinheiro real)")
-    option("7", "Moedas", "pares e tamanho do candle")
+    option("7", "Mercado", "pares, candle e estratégia")
 
     print()
     option("0", "Sair", "")

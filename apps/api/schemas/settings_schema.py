@@ -36,6 +36,7 @@ class SettingsResponse(BaseModel):
     # Market
     symbols: str
     kline_interval: str
+    entry_strategy: str = "structure"
 
     # ATR
     atr_period: int
@@ -104,6 +105,7 @@ class SettingsUpdateRequest(BaseModel):
     # Market — requires restart (websocket reconnect)
     symbols: Optional[str] = None
     kline_interval: Optional[str] = None
+    entry_strategy: Optional[str] = None
 
     # ATR
     atr_period: Optional[int] = None

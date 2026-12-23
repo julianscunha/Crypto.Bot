@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from core.config.strategy_config import STRATEGY_CONFIG
 from core.config.settings_repository import (
     get_settings,
     _read_raw_lines,
@@ -98,6 +99,11 @@ async def build_startup_balance_report() -> dict:
     risk_percent = max(_float(settings.get("risk_per_trade_percent", 0.25)), 0.0001)
     max_exposure_percent = max(_float(settings.get("max_position_exposure_percent", 100.0)), 0.0001)
     atr_stop_multiplier = max(_float(settings.get("atr_stop_multiplier", 2.0)), 0.0001)
+
+    # rsi_reversal dimensiona a ordem pelo próprio stop
+    if settings.get("entry_strategy") == "rsi_reversal":
+
+        atr_stop_multiplier = STRATEGY_CONFIG["rsi_stop_atr"]
     minimum_atr_percent = max(_float(settings.get("minimum_atr_percent", 0.0)), 0.0)
     min_order_notional_default = max(_float(settings.get("min_order_notional", 0.0)), 0.0)
     min_order_quantity_default = max(_float(settings.get("min_order_quantity", 0.0)), 0.0)

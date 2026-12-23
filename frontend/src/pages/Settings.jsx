@@ -21,6 +21,14 @@ const KLINE_INTERVAL_FIELD = {
   hint: "Timeframe de cada candlestick. 5m é o padrão. Requer reinicialização.",
 };
 
+const ENTRY_STRATEGY_FIELD = {
+  key: "entry_strategy",
+  label: "Estratégia de entrada",
+  type: "select",
+  options: ["structure", "rsi_reversal"],
+  hint: "structure segue tendência. rsi_reversal compra quedas fortes (RSI abaixo de 20) e vende quando o RSI passa de 50; foi testada em candles de 4h e define o próprio stop.",
+};
+
 // =====================================================
 // GRUPOS DE PARÂMETROS
 // =====================================================
@@ -200,6 +208,7 @@ function ParamsForm({ settings, onSaved }) {
         ? s.symbols.split(",").map(p => p.trim().toUpperCase()).filter(Boolean)
         : [],
       kline_interval: s.kline_interval ?? "5m",
+      entry_strategy: s.entry_strategy ?? "structure",
     };
     GROUPS.forEach(g => g.fields.forEach(f => {
       v[f.key] = s[f.key] ?? "";
@@ -213,6 +222,7 @@ function ParamsForm({ settings, onSaved }) {
   const restartRequiredKeys = new Set([
     "symbols",
     "kline_interval",
+    "entry_strategy",
     ...GROUPS.filter(g => g.restartRequired).flatMap(g => g.fields.map(f => f.key)),
   ]);
 
@@ -311,6 +321,7 @@ function ParamsForm({ settings, onSaved }) {
     const payload = {};
     if (dirty.symbols) payload.symbols = values.symbols.join(",");
     if (dirty.kline_interval) payload.kline_interval = values.kline_interval;
+    if (dirty.entry_strategy) payload.entry_strategy = values.entry_strategy;
     GROUPS.forEach(g => g.fields.forEach(f => {
       if (!dirty[f.key]) return;
       const raw = values[f.key];
@@ -385,6 +396,12 @@ function ParamsForm({ settings, onSaved }) {
               field={KLINE_INTERVAL_FIELD}
               value={values.kline_interval}
               onChange={val => handleChange("kline_interval", val)}
+              disabled={isSaving}
+            />
+            <ParamField
+              field={ENTRY_STRATEGY_FIELD}
+              value={values.entry_strategy}
+              onChange={val => handleChange("entry_strategy", val)}
               disabled={isSaving}
             />
           </div>

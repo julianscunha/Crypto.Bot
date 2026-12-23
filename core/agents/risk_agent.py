@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
 
+from core.config.strategy_config import (
+    STRATEGY_CONFIG
+)
+
 from core.contracts.messages import (
 
     StrategySignalMessage,
@@ -518,6 +522,11 @@ class RiskAgent:
                 "price_precision"
             ]
         )
+
+        if STRATEGY_CONFIG["entry_strategy"] == "rsi_reversal":
+
+            atr_stop_multiplier = STRATEGY_CONFIG["rsi_stop_atr"]
+            atr_take_profit_multiplier = STRATEGY_CONFIG["rsi_take_profit_atr"]
 
         stop_loss = round(
 

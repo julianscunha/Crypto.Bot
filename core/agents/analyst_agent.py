@@ -29,6 +29,10 @@ from core.utils.console_logger import (
     log
 )
 
+from core.services.rsi_service import (
+    rsi_service
+)
+
 from core.config.analyst_config import (
     ANALYST_CONFIG
 )
@@ -133,6 +137,12 @@ class AnalystAgent:
         # =================================================
         # UPDATE ATR ENGINE
         # =================================================
+
+        rsi_service.update(
+            payload.user_id,
+            payload.symbol,
+            payload.close
+        )
 
         self.atr_service.update_candle(
 

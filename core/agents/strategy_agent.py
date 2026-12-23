@@ -25,6 +25,14 @@ from core.utils.console_logger import (
     log
 )
 
+from core.services.atr_service import (
+    atr_service
+)
+
+from core.services.rsi_service import (
+    rsi_service
+)
+
 from data.features.indicators import (
     atr
 )
@@ -78,6 +86,12 @@ class StrategyAgent:
         payload = (
             message.payload
         )
+
+        if self.strategy_config["entry_strategy"] == "rsi_reversal":
+
+            await self._rsi_reversal(payload)
+
+            return
 
         # =================================================
         # ANALYSIS TELEMETRY
@@ -284,4 +298,56 @@ class StrategyAgent:
 
         await self.bus.publish(
             signal_message
+        )
+
+    async def _rsi_reversal(
+        self,
+        payload
+    ):
+
+        market_state.register_analysis_request()
+
+        value = rsi_service.value(payload.user_id, payload.symbol)
+
+        # ATR real (máxima/mínima): o stop testado depende dele
+        atr_value = atr_service.calculate_atr(payload.user_id, payload.symbol)
+
+        if value is None or not atr_value:
+
+            market_state.register_rejected_signal("RSI_NOT_READY")
+
+            return
+
+        if value >= self.strategy_config["rsi_entry"]:
+
+            market_state.register_rejected_signal("RSI_NOT_OVERSOLD")
+
+            return
+
+        signal_payload = StrategySignalPayload(
+            user_id=payload.user_id,
+            symbol=payload.symbol,
+            signal="BUY",
+            entry_price=payload.reference_price,
+            signal_strength=1.0,
+            atr=round(atr_value, 8)
+        )
+
+        valid, reason = self.signal_quality.validate(signal_payload)
+
+        if not valid:
+
+            market_state.register_rejected_signal(reason)
+
+            return
+
+        market_state.register_generated_signal()
+
+        log("STRATEGY", f"SIGNAL BUY rsi={value:.1f} atr={signal_payload.atr}", "SUCCESS")
+
+        await self.bus.publish(
+            StrategySignalMessage(
+                sender="StrategyAgent",
+                payload=signal_payload
+            )
         )

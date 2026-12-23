@@ -1692,6 +1692,11 @@ async def update_settings(
     is_mode_change = (
         payload.mode is not None
         or (
+            payload.entry_strategy is not None
+            and payload.entry_strategy
+            != settings_repository.get_settings()["entry_strategy"]
+        )
+        or (
             payload.binance_testnet is not None
             and payload.binance_testnet
             != settings_repository.get_settings()["binance_testnet"]
@@ -1722,6 +1727,7 @@ async def update_settings(
         payload.mode is not None
         or payload.symbols is not None
         or payload.kline_interval is not None
+        or payload.entry_strategy is not None
     )
 
     # Check runner state before saving, so we know whether to
@@ -1767,6 +1773,7 @@ async def update_settings(
                 # Market
                 symbols=payload.symbols,
                 kline_interval=payload.kline_interval,
+                entry_strategy=payload.entry_strategy,
 
                 # ATR
                 atr_period=payload.atr_period,

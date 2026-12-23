@@ -566,6 +566,71 @@ async def _sync_live_account():
 
         raise
 
+async def _preload_indicators():
+
+    # em velas de 4h, sem histórico o bot passaria dias sem calcular nada
+    from core.config.strategy_config import STRATEGY_CONFIG
+
+    if STRATEGY_CONFIG["entry_strategy"] != "rsi_reversal":
+
+        return
+
+    from core.services.atr_service import atr_service
+    from core.services.market_structure_service import market_structure_service
+    from core.services.rsi_service import rsi_service
+    from data.ingestion.binance_history import (
+        INTERVAL_TO_MILLISECONDS,
+        fetch_historical_klines
+    )
+    from data.storage.repositories.trades_repository import trades_repository
+
+    step_ms = INTERVAL_TO_MILLISECONDS.get(settings.KLINE_INTERVAL)
+
+    if not step_ms:
+
+        log(
+            "SYSTEM",
+            f"HISTÓRICO indisponível para velas de {settings.KLINE_INTERVAL}",
+            "WARNING"
+        )
+
+        return
+    open_symbols = [t.symbol for t in trades_repository.get_open_trades(user_id=0)]
+
+    for symbol in dict.fromkeys(list(settings.SYMBOLS) + open_symbols):
+
+        # falha aqui não pode impedir o bot de subir: pode haver posição
+        try:
+
+            candles = await fetch_historical_klines(
+                symbol=symbol,
+                interval=settings.KLINE_INTERVAL,
+                days=300 * step_ms // 86_400_000 + 1
+            )
+
+        except Exception as error:
+
+            log("SYSTEM", f"HISTÓRICO {symbol} indisponível: {error}", "WARNING")
+
+            continue
+
+        # a última vela ainda está em formação: chega depois pelo websocket
+        for candle in candles[:-1]:
+
+            close = float(candle["close"])
+
+            rsi_service.update(0, symbol, close)
+            atr_service.update_candle(
+                user_id=0, symbol=symbol,
+                high=float(candle["high"]), low=float(candle["low"]), close=close
+            )
+            market_structure_service.update_market_data(
+                user_id=0, symbol=symbol, price=close
+            )
+
+        log("SYSTEM", f"HISTÓRICO {symbol} velas={len(candles)} rsi={rsi_service.value(0, symbol)}")
+
+
 async def main():
 
     # =====================================================
@@ -631,6 +696,8 @@ async def main():
     # =====================================================
     # WEBSOCKET
     # =====================================================
+
+    await _preload_indicators()
 
     websocket = BinanceWS(
 

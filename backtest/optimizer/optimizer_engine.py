@@ -43,6 +43,8 @@ from backtest.optimizer.config_runtime import (
     restore_config
 )
 
+from core.services.rsi_service import rsi_service
+
 from core.utils.console_logger import (
     log
 )
@@ -126,6 +128,7 @@ def _evaluate_combination(task: dict) -> dict:
             for dataset in train_datasets:
 
                 market_structure_service.reset()
+                rsi_service.reset()
 
                 replay = ReplayEngine(
                     csv_path=dataset,
@@ -886,6 +889,7 @@ class OptimizerEngine:
         )
 
         market_structure_service.reset()
+        rsi_service.reset()
 
         validation_datasets = getattr(
             self,

@@ -69,11 +69,34 @@ def configure_market():
         f"Candles {', '.join(INTERVALS)} [{current['kline_interval']}]"
     )
 
-    if symbols or interval:
+    print("    1  structure      segue tendência (padrão)")
+    print("    2  rsi_reversal   compra quedas fortes; testada em velas de 4h")
+
+    strategy = {"1": "structure", "2": "rsi_reversal"}.get(
+        _ask(f"Estratégia [{current['entry_strategy']}]")
+    )
+
+    if strategy == current["entry_strategy"]:
+
+        strategy = None
+
+    if strategy:
+
+        # a saída de uma posição aberta depende da estratégia
+        reason = process_guard.mode_change_block_reason()
+
+        if reason:
+
+            print(f"  {reason}")
+
+            strategy = None
+
+    if symbols or interval or strategy:
 
         _save(
             symbols=symbols.upper().replace(" ", "") or None,
-            kline_interval=interval.lower() or None
+            kline_interval=interval.lower() or None,
+            entry_strategy=strategy
         )
 
 

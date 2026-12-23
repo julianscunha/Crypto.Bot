@@ -115,7 +115,7 @@ valida o ambiente, instala as dependências Python automaticamente e mostra:
 [4] Painel       -> npm run dev (frontend/)
 [5] Tudo         -> API + painel (o bot inicia pela web)
 [6] Modo         -> Paper, Testnet ou Mainnet (dinheiro real)
-[7] Moedas       -> pares e tamanho do candle
+[7] Mercado      -> pares, candle e estratégia de entrada
 ```
 
 Menu e painel web usam o mesmo `.env`, o mesmo banco e as mesmas travas: um

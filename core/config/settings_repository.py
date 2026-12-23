@@ -78,6 +78,7 @@ EDITABLE_KEYS = (
     # Market
     "SYMBOLS",
     "KLINE_INTERVAL",
+    "ENTRY_STRATEGY",
     # ATR / Multipliers
     "ATR_PERIOD",
     "ATR_STOP_MULTIPLIER",
@@ -375,6 +376,7 @@ def get_settings():
         # =====================================================
         "symbols":         _str("SYMBOLS", "BTCUSDT,ETHUSDT"),
         "kline_interval":  _str("KLINE_INTERVAL", "5m"),
+        "entry_strategy":  _str("ENTRY_STRATEGY", "structure"),
 
         # =====================================================
         # ATR / MULTIPLIERS
@@ -456,6 +458,7 @@ def update_settings(
     # Market
     symbols: Optional[str] = None,
     kline_interval: Optional[str] = None,
+    entry_strategy: Optional[str] = None,
     # ATR
     atr_period: Optional[int] = None,
     atr_stop_multiplier: Optional[float] = None,
@@ -551,6 +554,13 @@ def update_settings(
             f"Invalid kline_interval '{kline_interval}'."
         )
 
+    if entry_strategy is not None and entry_strategy not in ("structure", "rsi_reversal"):
+
+        raise SettingsValidationError(
+            f"Invalid entry_strategy '{entry_strategy}'. "
+            "Allowed values: structure, rsi_reversal."
+        )
+
     lines = _read_raw_lines()
 
     updates = {}
@@ -604,6 +614,8 @@ def update_settings(
         updates["SYMBOLS"] = symbols.strip()
     if kline_interval is not None:
         updates["KLINE_INTERVAL"] = kline_interval.strip()
+    if entry_strategy is not None:
+        updates["ENTRY_STRATEGY"] = entry_strategy
 
     # ATR
     if atr_period is not None:
