@@ -38,6 +38,7 @@ from core.services.alert_service import (
 
 from core.services.startup_reconciler import (
     has_untracked_sell,
+    real_exit,
     sold_since_open
 )
 
@@ -925,6 +926,10 @@ class PositionManagerAgent:
                 # next candle's on_message will simply try again.
                 return
 
+            exit_price, exit_pnl = await real_exit(
+                client, trade, exit_price, exit_pnl
+            )
+
         elif not live:
 
             exit_price = (
@@ -1392,10 +1397,14 @@ class PositionManagerAgent:
 
         if await self._sell_remainder(client, trade, sold):
 
+            exit_price, exit_pnl = await real_exit(
+                client, trade, trade.current_price, trade.unrealized_pnl
+            )
+
             self._record_close(
                 trade,
-                trade.current_price,
-                trade.unrealized_pnl,
+                exit_price,
+                exit_pnl,
                 f"{context}_EMERGENCY_CLOSE"
             )
 

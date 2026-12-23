@@ -440,11 +440,13 @@ def _initial_balance() -> float:
 
     from core.services.runtime_balance import get_balance
 
-    # LIVE: saldo real lido no startup. PAPER: o configurado, porque
-    # get_balance() ali já carrega o PnL e somá-lo de novo duplicaria
+    # LIVE: base calculada no startup a partir do saldo real. PAPER: o
+    # configurado, porque get_balance() ali já carrega o PnL
     if settings.MODE.strip().lower() == "live":
 
-        return get_balance(TRADING_CONFIG["account_balance"])
+        from core.services.runtime_balance import get_baseline
+
+        return get_baseline(get_balance(TRADING_CONFIG["account_balance"]))
 
     return TRADING_CONFIG["account_balance"]
 
@@ -491,6 +493,19 @@ async def flush_portfolio_snapshot_periodically():
 # MAIN
 # =========================================================
 
+async def _free_usdt(client) -> float:
+
+    account = await client.get_account_info()
+
+    for balance in account.get("balances", []):
+
+        if balance["asset"] == "USDT":
+
+            return float(balance["free"])
+
+    raise RuntimeError("conta Binance sem saldo USDT na resposta")
+
+
 async def _sync_live_account():
 
     """
@@ -500,7 +515,7 @@ async def _sync_live_account():
 
     from core.services.binance_trading_client import BinanceTradingClient
     from core.services.exchange_filters import load_filters
-    from core.services.runtime_balance import set_balance
+    from core.services.runtime_balance import set_balance, set_baseline
     from core.services.startup_reconciler import reconcile_on_startup
 
     try:
@@ -518,28 +533,7 @@ async def _sync_live_account():
             )
         )
 
-        account = await client.get_account_info()
-
-        usdt_balance = next(
-            (
-                float(b["free"])
-                for b in account.get("balances", [])
-                if b["asset"] == "USDT"
-            ),
-            None
-        )
-
-        if usdt_balance is None:
-
-            raise RuntimeError("conta Binance sem saldo USDT na resposta")
-
-        set_balance(usdt_balance)
-
-        log(
-            "SYSTEM",
-            f"Saldo USDT da Binance: ${usdt_balance:.2f}",
-            "SUCCESS"
-        )
+        set_balance(await _free_usdt(client))
 
         # posições abertas em pares já removidos de SYMBOLS também são geridas
         symbols = sorted(
@@ -555,6 +549,20 @@ async def _sync_live_account():
 
         # Reconciliar estado da exchange com banco local
         await reconcile_on_startup(client, symbols=symbols)
+
+        # relido: a reconciliação pode ter vendido e mudado o saldo
+        usdt_balance = await _free_usdt(client)
+
+        set_balance(usdt_balance)
+
+        set_baseline(round(
+            usdt_balance
+            + sum(t.entry_price * t.quantity for t in trades_repository.get_open_trades(user_id=0))
+            - sum(t.realized_pnl or 0.0 for t in trades_repository.get_closed_trades(user_id=0)),
+            2
+        ))
+
+        log("SYSTEM", f"Saldo USDT da Binance: ${usdt_balance:.2f}", "SUCCESS")
 
     except Exception as error:
 

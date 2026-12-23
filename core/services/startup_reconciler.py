@@ -191,10 +191,16 @@ async def _reconcile_trade(client, trade, open_trades) -> None:
                 "WARNING"
             )
 
+            exit_price, pnl = await real_exit(
+                client, trade,
+                trade.current_price or trade.entry_price,
+                trade.unrealized_pnl or 0.0
+            )
+
             trades_repository.close_trade(
                 trade_id=trade_id,
-                exit_price=trade.current_price or trade.entry_price,
-                pnl=trade.unrealized_pnl or 0.0,
+                exit_price=exit_price,
+                pnl=pnl,
                 reason="RECONCILED_CLOSED"
             )
 
@@ -290,6 +296,46 @@ async def sold_since_open(client, trade) -> float:
     )
 
 
+async def real_exit(client, trade, price: float, pnl: float) -> tuple[float, float]:
+    """
+    (preço médio, PnL) das vendas executadas desde a abertura. Sem resposta
+    completa da Binance, devolve a estimativa recebida. Comissão paga em
+    outra moeda (BNB) não entra na conta.
+    """
+
+    try:
+
+        opened_ms = int(trade.created_at.replace(tzinfo=timezone.utc).timestamp() * 1000)
+
+        sells = [
+            fill
+            for fill in await client.get_my_trades(trade.symbol, opened_ms)
+            if fill.get("isBuyer") is False
+        ]
+
+        sold = sum(float(fill["qty"]) for fill in sells)
+
+        if sold < trade.quantity * 0.999:
+
+            return price, pnl
+
+        average = sum(float(fill["quoteQty"]) for fill in sells) / sold
+
+        fee = sum(
+            float(fill["commission"])
+            for fill in sells
+            if trade.symbol.endswith(fill["commissionAsset"])
+        ) * trade.quantity / sold
+
+        return average, (average - trade.entry_price) * trade.quantity - fee
+
+    except Exception as error:
+
+        log("SYSTEM", f"PNL REAL indisponível {trade.symbol}: {error} -- usando estimativa", "WARNING")
+
+        return price, pnl
+
+
 async def _emergency_close(client, trade, open_trades) -> None:
 
     symbol   = trade.symbol
@@ -310,10 +356,16 @@ async def _emergency_close(client, trade, open_trades) -> None:
             quantity=trade.quantity
         )
 
+        exit_price, pnl = await real_exit(
+            client, trade,
+            trade.current_price or trade.entry_price,
+            trade.unrealized_pnl or 0.0
+        )
+
         trades_repository.close_trade(
             trade_id=trade_id,
-            exit_price=trade.current_price or trade.entry_price,
-            pnl=trade.unrealized_pnl or 0.0,
+            exit_price=exit_price,
+            pnl=pnl,
             reason="RECONCILED_EMERGENCY_CLOSE"
         )
 
