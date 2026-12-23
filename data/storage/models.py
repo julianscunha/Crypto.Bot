@@ -204,6 +204,12 @@ class Trade(
         nullable=True
     )
 
+    # JSON do PositionManager sobre uma saída em andamento (sobrevive a restart)
+    exit_state: Mapped[str | None] = mapped_column(
+        String(500),
+        nullable=True
+    )
+
     # =================================================
     # EXIT
     # =================================================

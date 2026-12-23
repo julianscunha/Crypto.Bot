@@ -18,6 +18,7 @@ os.environ.setdefault(
 import asyncio
 
 import atexit
+import sys
 
 import signal
 
@@ -516,7 +517,7 @@ async def _sync_live_account():
     from core.services.binance_trading_client import BinanceTradingClient
     from core.services.exchange_filters import load_filters
     from core.services.runtime_balance import set_balance, set_baseline
-    from core.services.startup_reconciler import reconcile_on_startup
+    from core.services.startup_reconciler import reconcile_on_startup, sold_since_open
 
     try:
 
@@ -555,9 +556,24 @@ async def _sync_live_account():
 
         set_balance(usdt_balance)
 
+        open_cost = 0.0
+
+        for trade in trades_repository.get_open_trades(user_id=0):
+
+            # o que já foi vendido está no saldo livre: não somar de novo
+            try:
+
+                sold = await sold_since_open(client, trade)
+
+            except Exception:
+
+                sold = 0.0  # só afeta o relatório: não impede o bot de subir
+
+            open_cost += trade.entry_price * max(trade.quantity - sold, 0.0)
+
         set_baseline(round(
             usdt_balance
-            + sum(t.entry_price * t.quantity for t in trades_repository.get_open_trades(user_id=0))
+            + open_cost
             - sum(t.realized_pnl or 0.0 for t in trades_repository.get_closed_trades(user_id=0)),
             2
         ))
@@ -854,11 +870,34 @@ def _refuse_second_runner():
         raise SystemExit(reason)
 
 
-if __name__ == "__main__":
+def claim_runner():
+    """
+    Recusa um segundo bot e registra este. Manter o retorno vivo: é a trava.
+    """
 
     _refuse_second_runner()
 
+    from core.services.process_guard import lock_runner
+
+    lock = lock_runner()
+
+    if not lock:
+
+        raise SystemExit("O bot já está em execução.")
+
     write_runner_pid()
+
+    return lock
+
+
+if __name__ == "__main__":
+
+    # saída redirecionada no Windows é cp1252 e o "→" do painel derrubava o bot
+    for stream in (sys.stdout, sys.stderr):
+
+        stream.reconfigure(encoding="utf-8")
+
+    runner_lock = claim_runner()
 
     atexit.register(
         clear_runner_pid

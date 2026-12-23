@@ -775,6 +775,32 @@ class TradesRepository:
     # CLOSE TRADE
     # =====================================================
 
+    def set_exit_state(
+        self,
+        trade_id: int,
+        state: str | None
+    ):
+
+        session = self._session()
+
+        try:
+
+            session.query(Trade).filter(Trade.id == trade_id).update(
+                {"exit_state": state}
+            )
+
+            session.commit()
+
+        except Exception:
+
+            session.rollback()
+
+            raise
+
+        finally:
+
+            session.close()
+
     def close_trade(
         self,
         trade_id: int,

@@ -50,3 +50,22 @@ def test_open_position_lets_the_bot_start_without_balance():
 
     trades_repository.add_pending(0, "BTCUSDT", 100.0, 1.0, "cb-1")
     assert process_guard.balance_block_reason(report) is None
+
+
+def test_so_um_runner_consegue_a_trava(tmp_path, monkeypatch):
+
+    from core.services import process_guard
+
+    monkeypatch.setattr(process_guard.runner_pid, "RUNNER_PID_FILE", tmp_path / "runner.pid")
+
+    first = process_guard.lock_runner()
+
+    assert first
+    assert process_guard.lock_runner() is None
+
+    first.close()
+
+    second = process_guard.lock_runner()
+
+    assert second
+    second.close()

@@ -47,6 +47,38 @@ def runner_block_reason() -> str | None:
     return None
 
 
+def lock_runner():
+    """
+    Trava do sistema operacional, liberada sozinha se o processo morrer.
+    Fecha a corrida entre CLI e web, que o arquivo de PID não cobre.
+    Devolve o arquivo (manter aberto) ou None se outro bot a tem.
+    """
+
+    path = runner_pid.RUNNER_PID_FILE.with_name("runner.lock")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(path, "a")
+
+    try:
+
+        if os.name == "nt":
+
+            import msvcrt
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+
+        else:
+
+            import fcntl
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    except OSError:
+
+        handle.close()
+
+        return None
+
+    return handle
+
+
 def tool_block_reason() -> str | None:
 
     if _alive(runner_pid.read_runner_pid()):

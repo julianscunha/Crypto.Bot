@@ -77,8 +77,11 @@ def run_trader():
     )
 
     from apps.trader.runner import (
+        claim_runner,
         main as trader_main
     )
+
+    runner_lock = claim_runner()  # noqa: F841 -- viva enquanto o bot roda
 
     asyncio.run(
         trader_main()

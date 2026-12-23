@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
 
+import json
+import time
+
 from core.config.strategy_config import (
     STRATEGY_CONFIG
 )
@@ -92,15 +95,19 @@ class PositionManagerAgent:
             market_regime_service
         )
 
-        # shortcut: em memória; após restart a reconciliação alerta OCO
-        # parcial em vez de vender. Persistir se SELL parcial for comum.
+        # as três são copiadas para Trade.exit_state (ver _save/_restore)
         # trade.id -> quantidade já vendida fora da OCO atual
         self._sold_elsewhere: dict[int, float] = {}
 
-        # trade.id cuja venda ficou em estado desconhecido: não revender
+        # trade.id com saída por RSI decidida: repetir até fechar
         self._rsi_exiting: set[int] = set()
 
-        self._unknown_sell: set[int] = set()
+        # trade.id -> {"id": clientOrderId, "at": epoch} de venda sem
+        # desfecho: consultar na Binance antes de vender de novo
+        self._unknown_sell: dict[int, dict] = {}
+
+        # estado do banco é lido uma vez; depois a memória manda
+        self._restored: set[int] = set()
 
         self.bus.subscribe(
             self
@@ -240,6 +247,8 @@ class PositionManagerAgent:
         if not managed_trade:
 
             return
+
+        self._restore(managed_trade)
 
         if STRATEGY_CONFIG["entry_strategy"] == "rsi_reversal":
 
@@ -396,6 +405,7 @@ class PositionManagerAgent:
             # uma vez decidida, a saída é repetida até fechar: a OCO pode
             # já ter sido cancelada quando a venda falhou
             self._rsi_exiting.add(trade.id)
+            self._save(trade)
 
             await self._close_position(
                 trade, market_price, "RSI_EXIT", pnl,
@@ -984,8 +994,88 @@ class PositionManagerAgent:
 
         self._sold_elsewhere.pop(trade.id, None)
         self._rsi_exiting.discard(trade.id)
+        self._unknown_sell.pop(trade.id, None)
 
         market_state.register_closed_position()
+
+    def _restore(self, trade):
+
+        raw = getattr(trade, "exit_state", None)
+
+        if trade.id in self._restored or not isinstance(raw, str):
+
+            return
+
+        self._restored.add(trade.id)
+
+        state = json.loads(raw)
+
+        if state.get("sold"):
+
+            self._sold_elsewhere.setdefault(trade.id, state["sold"])
+
+        if state.get("unknown"):
+
+            self._unknown_sell.setdefault(trade.id, state["unknown"])
+
+        if state.get("rsi"):
+
+            self._rsi_exiting.add(trade.id)
+
+    def _save(self, trade):
+
+        # falha ao gravar não pode impedir a saída da posição
+        try:
+
+            self.positions.set_exit_state(trade.id, json.dumps({
+                "sold": self._sold_elsewhere.get(trade.id, 0.0),
+                "unknown": self._unknown_sell.get(trade.id),
+                "rsi": trade.id in self._rsi_exiting
+            }))
+
+        except Exception as error:
+
+            log("POSITION", f"ESTADO DE SAÍDA não gravado symbol={trade.symbol} {error}", "ERROR")
+
+    async def _resolve_unknown_sell(self, client, trade) -> bool:
+
+        pending = self._unknown_sell[trade.id]
+
+        try:
+
+            order = await client.get_order_by_client_id(trade.symbol, pending["id"])
+
+        except Exception as error:
+
+            order = {}
+
+            # -2013: a venda nunca chegou. Espera 60s para a ordem aparecer
+            if (
+                getattr(error, "binance_code", None) == -2013
+                and time.time() - pending["at"] > 60
+            ):
+                order = {"status": "REJECTED"}
+
+        if order.get("status") not in (
+            "FILLED", "EXPIRED", "EXPIRED_IN_MATCH", "CANCELED", "REJECTED"
+        ):
+
+            await self._alert(
+                trade,
+                f"LIVE SELL PENDENTE symbol={trade.symbol} -- resultado "
+                "desconhecido, confira na Binance"
+            )
+
+            return False
+
+        self._sold_elsewhere[trade.id] = (
+            self._sold_elsewhere.get(trade.id, 0.0)
+            + float(order.get("executedQty", 0))
+        )
+        del self._unknown_sell[trade.id]
+        self._save(trade)
+
+        return True
 
     async def _alert(
         self,
@@ -1202,21 +1292,18 @@ class PositionManagerAgent:
         sold_by_oco: float
     ) -> bool:
 
+        if (
+            trade.id in self._unknown_sell
+            and not await self._resolve_unknown_sell(client, trade)
+        ):
+
+            return False
+
         remaining = self._remaining(trade, sold_by_oco)
 
         if not remaining:
 
             return True
-
-        if trade.id in self._unknown_sell:
-
-            await self._alert(
-                trade,
-                f"LIVE SELL PENDENTE symbol={trade.symbol} -- resultado "
-                "desconhecido, confira na Binance"
-            )
-
-            return False
 
         context = f"symbol={trade.symbol} qty={remaining}"
 
@@ -1226,40 +1313,54 @@ class PositionManagerAgent:
 
             return False
 
+        client_order_id = BinanceTradingClient._generate_client_order_id()
+
+        # gravado antes da ordem: se o processo morrer, o restart consulta
+        self._unknown_sell[trade.id] = {"id": client_order_id, "at": time.time()}
+        self._save(trade)
+
         try:
 
             await client.place_market_order(
                 symbol=trade.symbol,
                 side="SELL",
-                quantity=remaining
+                quantity=remaining,
+                client_order_id=client_order_id
             )
 
-            return True
+            sold, failure = remaining, None
 
         except Exception as error:
 
-            executed = getattr(error, "executed_qty", None)
+            sold, failure = getattr(error, "executed_qty", None), error
 
-            if executed is not None:
+        # sem executed_qty, só uma recusa clara encerra a dúvida
+        if sold is not None or (
+            isinstance(failure, BinanceTradingError)
+            and failure.binance_code not in AMBIGUOUS_ORDER_CODES
+        ):
 
-                self._sold_elsewhere[trade.id] = (
-                    self._sold_elsewhere.get(trade.id, 0.0) + executed
-                )
+            del self._unknown_sell[trade.id]
 
-            elif (
-                not isinstance(error, BinanceTradingError)
-                or error.binance_code in AMBIGUOUS_ORDER_CODES
-            ):
+        if sold:
 
-                self._unknown_sell.add(trade.id)
-
-            await self._alert(
-                trade,
-                f"LIVE MARKET SELL FAILED -- POSITION UNPROTECTED {context} "
-                f"{error} -- MANUAL INTERVENTION REQUIRED IMMEDIATELY"
+            self._sold_elsewhere[trade.id] = (
+                self._sold_elsewhere.get(trade.id, 0.0) + sold
             )
 
-            return False
+        self._save(trade)
+
+        if failure is None:
+
+            return True
+
+        await self._alert(
+            trade,
+            f"LIVE MARKET SELL FAILED -- POSITION UNPROTECTED {context} "
+            f"{failure} -- MANUAL INTERVENTION REQUIRED IMMEDIATELY"
+        )
+
+        return False
 
     # =====================================================
     # REPLACE OCO (BREAKEVEN / DYNAMIC TAKE PROFIT)

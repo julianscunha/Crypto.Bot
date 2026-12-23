@@ -42,3 +42,69 @@ def test_usa_preco_medio_e_comissao_das_vendas():
 def test_venda_incompleta_ou_erro_mantem_estimativa():
     assert run([fill(50, 1.1)]) == (9.0, 800.0)
     assert run(RuntimeError("sem rede")) == (9.0, 800.0)
+
+
+class SellClient:
+
+    def __init__(self, order):
+        self.order = order
+        self.sells = []
+
+    async def get_order_by_client_id(self, symbol, client_order_id):
+        return self.order
+
+    async def get_open_orders(self, symbol=None):
+        return []
+
+    async def get_my_trades(self, symbol, start_time_ms):
+        return []
+
+    async def place_market_order(self, **order):
+        self.sells.append(order)
+        raise TimeoutError("sem resposta")
+
+
+def _agent():
+    from core.agents.position_manager_agent import PositionManagerAgent
+    from core.bus.event_bus import EventBus
+    agent = PositionManagerAgent(EventBus())
+    saved = {}
+    agent.positions = SimpleNamespace(
+        set_exit_state=saved.__setitem__, get_open_trades=lambda user_id: []
+    )
+    return agent, saved
+
+
+def test_venda_sem_resposta_sobrevive_ao_restart_e_nao_repete():
+    trade = SimpleNamespace(id=1, user_id=0, symbol="DOGEUSDT", quantity=100.0,
+                            entry_price=1.0, created_at=datetime(2026, 1, 1))
+    agent, saved = _agent()
+    client = SellClient({"status": "NEW"})
+
+    assert asyncio.run(agent._sell_remainder(client, trade, 0.0)) is False
+
+    # "restart": agente novo, estado vindo do banco
+    trade.exit_state = saved[1]
+    restarted, _ = _agent()
+    restarted._restore(trade)
+
+    assert asyncio.run(restarted._sell_remainder(client, trade, 0.0)) is False
+    assert len(client.sells) == 1
+
+    # a Binance confirma que a venda saiu: fecha sem vender de novo
+    client.order = {"status": "FILLED", "executedQty": "100"}
+
+    assert asyncio.run(restarted._sell_remainder(client, trade, 0.0)) is True
+    assert len(client.sells) == 1
+
+
+def test_estado_antigo_do_banco_nao_volta_por_cima_da_memoria():
+    # gravação final falhou: o banco ainda diz "venda sem desfecho"
+    trade = SimpleNamespace(id=1, exit_state='{"unknown": {"id": "x", "at": 0}}')
+    agent, _ = _agent()
+
+    agent._restore(trade)
+    del agent._unknown_sell[1]
+    agent._restore(trade)
+
+    assert agent._unknown_sell == {}
