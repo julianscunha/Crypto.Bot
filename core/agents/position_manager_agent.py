@@ -895,7 +895,19 @@ class PositionManagerAgent:
 
         exit_pnl = trade.unrealized_pnl
 
-        if live and trade.order_list_id is not None:
+        if live and trade.order_list_id is None:
+
+            # sem OCO registrada não dá para saber o que está na exchange:
+            # não vender às cegas nem marcar como fechada
+            await self._alert(
+                trade,
+                f"{reason} SEM OCO REGISTRADA symbol={trade.symbol} -- "
+                "posição não foi vendida, confira na Binance"
+            )
+
+            return
+
+        if live:
 
             client = (
                 self._get_live_client()

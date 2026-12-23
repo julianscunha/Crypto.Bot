@@ -108,3 +108,17 @@ def test_estado_antigo_do_banco_nao_volta_por_cima_da_memoria():
     agent._restore(trade)
 
     assert agent._unknown_sell == {}
+
+
+def test_live_sem_oco_registrada_nao_marca_como_fechada(monkeypatch):
+    from core.config.settings import settings
+    monkeypatch.setattr(settings, "MODE", "live")
+
+    agent, _ = _agent()
+    closed = []
+    agent.positions.close_trade = lambda **kwargs: closed.append(kwargs)
+    trade = SimpleNamespace(id=1, symbol="DOGEUSDT", order_list_id=None, unrealized_pnl=-1.0)
+
+    asyncio.run(agent._close_position(trade, 0.5, "STOP_LOSS", -1.0, "ERROR"))
+
+    assert closed == []
