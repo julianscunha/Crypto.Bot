@@ -183,8 +183,8 @@ SENSITIVE_ENDPOINT_RATE_LIMIT = settings.API_RATE_LIMIT
 # =====================================================
 #
 # Simple shared-secret auth via the X-API-Token header, applied to
-# the same sensitive endpoints as the rate limiter above (PUT
-# /settings, POST /runner/start, POST /runner/stop). API_ACCESS_TOKEN
+# the sensitive endpoints (PUT /settings, POST /runner/*, POST
+# /jobs/*). API_ACCESS_TOKEN
 # empty/unset (the default, matching this API's original
 # localhost-only design) disables auth entirely -- see the startup
 # warning below for the case where that's actually risky.
@@ -266,6 +266,38 @@ async def unhandled_exception_handler(
         status_code=500,
         content={"detail": "Internal server error"}
     )
+
+
+# =====================================================
+# CROSS-SITE REQUESTS
+# =====================================================
+#
+# CORS only hides the response: a bodyless POST from any web page still
+# reaches the server, and the token is off by default. Browsers always
+# send Origin on those requests; curl and the CLI don't send it.
+
+@app.middleware("http")
+async def reject_cross_site_writes(request: Request, call_next):
+
+    origin = request.headers.get("origin")
+
+    if origin and request.method not in ("GET", "HEAD", "OPTIONS"):
+
+        # the API's own pages (/docs); loopback only, so a DNS
+        # rebinding domain never counts as "own"
+        own_page = (
+            request.url.hostname in ("127.0.0.1", "localhost")
+            and origin == f"{request.url.scheme}://{request.url.netloc}"
+        )
+
+        if not own_page and origin not in settings.CORS_ALLOWED_ORIGINS:
+
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Origem não permitida."}
+            )
+
+    return await call_next(request)
 
 
 # =====================================================
@@ -1241,7 +1273,7 @@ async def jobs_status():
     return {**job, "elapsed_seconds": elapsed}
 
 
-@app.post("/jobs/reset")
+@app.post("/jobs/reset", dependencies=[Depends(require_api_token)])
 async def jobs_reset():
     """Força reset de job travado — use quando 'Já existe um job' após falha."""
     with _job_lock:
@@ -1254,13 +1286,13 @@ async def jobs_reset():
     return {"reset": False, "status": _current_job["status"]}
 
 
-@app.post("/jobs/optimizer")
+@app.post("/jobs/optimizer", dependencies=[Depends(require_api_token)])
 async def jobs_run_optimizer(days: int = 90):
     extra = ["--days", str(days)] if days in (30, 60, 90) else []
     return _start_job("optimizer", "backtest.optimizer.optimizer_engine", extra)
 
 
-@app.post("/jobs/backtest")
+@app.post("/jobs/backtest", dependencies=[Depends(require_api_token)])
 async def jobs_run_backtest():
     return _start_job("backtest", "backtest.runner")
 
@@ -1324,7 +1356,7 @@ async def account_live_balance():
         }
 
 
-@app.post("/jobs/apply")
+@app.post("/jobs/apply", dependencies=[Depends(require_api_token)])
 async def jobs_apply_best_config():
 
     """

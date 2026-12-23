@@ -989,6 +989,39 @@ class TestApiTokenAuth:
 
         assert response.status_code == 200
 
+    @pytest.mark.parametrize("route", ["reset", "optimizer", "backtest", "apply"])
+    def test_job_routes_without_token_are_rejected(self, client, route):
+
+        with patch.object(api_main.settings, "API_ACCESS_TOKEN", "secret-token"):
+
+            response = client.post(f"/jobs/{route}")
+
+        assert response.status_code == 401
+
+    @pytest.mark.parametrize("path", [
+        "/jobs/reset", "/jobs/optimizer", "/jobs/backtest",
+        "/jobs/apply", "/runner/stop", "/runner/start",
+    ])
+    @pytest.mark.parametrize("origin", ["https://evil.example", "null"])
+    def test_cross_site_write_is_rejected(self, client, path, origin):
+
+        response = client.post(path, headers={"Origin": origin})
+
+        assert response.status_code == 403
+
+    @pytest.mark.parametrize("base, origin, status", [
+        ("http://127.0.0.1:8000", "http://localhost:5173", 200),
+        ("http://127.0.0.1:8000", "http://127.0.0.1:8000", 200),
+        ("http://rebound.example", "http://rebound.example", 403),
+    ])
+    def test_own_and_panel_origins(self, base, origin, status):
+
+        response = TestClient(app, base_url=base).post(
+            "/jobs/reset", headers={"Origin": origin}
+        )
+
+        assert response.status_code == status
+
     def test_rate_limiter_is_wired_on_the_app(self):
 
         assert hasattr(app.state, "limiter")
