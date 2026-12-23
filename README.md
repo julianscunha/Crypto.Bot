@@ -71,6 +71,7 @@
 - [Funcionalidades](#funcionalidades)
 - [Stack](#stack)
 - [Modos de execução](#modos-de-execução)
+- [Estratégias](#estratégias)
 - [Dashboard](#dashboard)
 - [Segurança e guardrails](#segurança-e-guardrails)
 - [Testes](#testes)
@@ -230,6 +231,31 @@ ou trocar a estratégia, uma mudança localizada.
 
 ---
 
+## Estratégias
+
+**Nenhuma estratégia deste projeto demonstrou lucro consistente.** Não use
+dinheiro real esperando retorno.
+
+- `structure` (padrão): segue a tendência. Perdeu nos backtests.
+- `rsi_reversal`: compra quedas fortes e vende na recuperação, em candles de
+  4h. Ganhou em alguns períodos e perdeu em outros.
+
+### Acompanhamento em Paper de uma terceira regra
+
+Fora do bot, há uma regra de tendência para BTC e ETH que reduz o tamanho da
+posição quando a volatilidade sobe. Em simulação ela teve quedas bem menores
+que comprar e segurar; o retorno maior não se sustentou mudando o dia da
+revisão semanal.
+
+```bash
+python scripts/paper_trend.py
+```
+
+Não usa chaves nem envia ordens. Recalcula desde 2026-12-21 com preços
+públicos e grava `runtime/paper_trend.csv`, então não precisa ficar rodando.
+
+---
+
 ## Dashboard
 
 React + Vite, temas claro e escuro. Quatro telas:
@@ -269,6 +295,10 @@ quatro camadas independentes, cada uma capaz de bloquear por conta própria:
    o bot operar.
 4. **Comparação de token constant-time** na API (`hmac.compare_digest`),
    rate limiting e CORS restrito nas rotas sensíveis.
+
+A API também recusa alterações vindas de páginas cuja origem não esteja em
+`CORS_ALLOWED_ORIGINS`. O painel ainda não envia o `X-API-Token`: com
+`API_ACCESS_TOKEN` preenchido, as ações dele que alteram algo retornam 401.
 
 Encontrou uma falha de segurança? Veja [`SECURITY.md`](SECURITY.md) — não
 abra uma issue pública.
@@ -314,15 +344,16 @@ detalhe completo em `CLAUDE.md`/`AGENTS.md`:
 
 ## Maturidade do projeto
 
-Validado manualmente na **Binance Testnet** (2026-12-22): compra com OCO,
-OCO executada, cancelada, erro de consulta e ordem órfã.
+Validado manualmente na **Binance Testnet** (2026-12): compra com OCO,
+OCO executada, cancelada, erro de consulta, ordem órfã, reinício com posição
+aberta e saída por trailing stop.
 
 Ainda não é seguro operar na mainnet:
 
-- timeout em ordem a mercado deixa o resultado ambíguo e não é tratado;
-- se os filtros da exchange não carregarem, o bot usa valores padrão;
-- o desconto da comissão na moeda comprada só tem teste automatizado (a Testnet não cobra comissão);
-- em posição reconciliada, preço de saída e PnL são aproximados.
+- nunca foi executado com dinheiro real;
+- venda com resultado desconhecido e posição sem OCO só têm teste automatizado;
+- o desconto da comissão na moeda comprada também (a Testnet não cobra comissão);
+- se a consulta das execuções falhar, o preço de saída e o PnL são estimados.
 
 Checklist de validação em
 [`docs/README_FULL.md`](docs/README_FULL.md#live-trading). Use `paper` até
